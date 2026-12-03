@@ -1,7 +1,22 @@
+[project]
+name = "ophelia"
+version = "0.1.0"
+description = "Data pipeline for eCO2R experiments at Empa"
+readme = "README.md"
+requires-python = ">=3.11,<3.15"
 dependencies = [
-    "yadg",
-    "dgpost",
+    "dgbowl-schemas==125",
+    "dgpost==2.4",
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.10,<3.11",
+    "numpy>=2.3,<3",
+    "openpyxl>=3.1,<4",
+    "pandas>=2.3,<3",
+    "pytz>=2024.1",
+    "xarray>=2025.8,<2026.10",
+    "yadg==6.2.4",
 ]
 
-[tool.black]
-line-length = 140
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
