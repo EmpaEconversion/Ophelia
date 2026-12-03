@@ -1,3 +1,71 @@
-**/__pycache__/
-Data/* 
-**/.DS_Store
+# OS files
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*~
+
+# Python bytecode and builds
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+dist/
+wheels/
+*.egg-info/
+.eggs/
+
+# Virtual environments (uv.lock and .python-version are committed)
+.venv/
+venv/
+
+# Test, lint and type-check caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.dmypy.json
+.pyre/
+.pytype/
+.hypothesis/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Jupyter
+.ipynb_checkpoints/
+
+# VS Code (shared settings can be committed)
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.history/
+*.vsix
+
+# Claude Code personal files
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+**/OpenBis_PAT.txt
+
+# Pipeline input, working and output folders (keep the placeholder files)
+Data/*
+Output/*
+Graph_Export/*
+Recipe/data_for_dgbowl/*
+!**/holder.gitignore
