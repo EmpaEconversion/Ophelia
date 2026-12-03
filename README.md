@@ -12,6 +12,14 @@ cd ophelia
 uv sync
 ```
 
+To use the version from 2025, clone at v0.0.0 and install with pip. You likely need to manually pick the right yadg, dgbowl-schemas, and dgpost versions.
+
+```
+git clone --branch v0.0.0 https://github.com/empaeconversion/ophelia.git
+cd ophelia
+pip install -r requirements.txt
+```
+
 ## Usage
 
 1. Put each experiment in its own subfolder of `Data/`.
