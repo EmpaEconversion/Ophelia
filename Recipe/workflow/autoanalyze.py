@@ -1,4 +1,5 @@
 import shutil
+import sysconfig
 import time
 import pandas as pd
 import subprocess
@@ -7,6 +8,17 @@ from multiprocessing import Pool, cpu_count
 from .dynamic_recipe import recifier
 from typing import List
 from pathlib import Path
+
+
+def find_executable(name: str) -> str:
+    """Return the path of a command installed in the running Python environment, ignoring PATH."""
+    scripts_dir = sysconfig.get_path("scripts")
+    path = shutil.which(name, path=scripts_dir)
+    if path is None:
+        raise FileNotFoundError(
+            f"'{name}' was not found in {scripts_dir}. Run 'uv sync' and use the project's .venv as the kernel."
+        )
+    return path
 
 
 def run_and_stream(cmd: List[str]) -> None:
@@ -164,7 +176,7 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
     exclaim_print(f"Start yadg on: {d}")
 
     yadg_cmd = [
-        "yadg", "preset", "-p", "-a",
+        find_executable("yadg"), "preset", "-p", "-a",
         str(yadg_recipe),
         str(input_path),
         str(output_dir / f"datagram_{d}.nc"),
@@ -190,7 +202,7 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
         exclaim_print(f"Start dgpost on: {d}")
         for recipe in dgpost_recipes:
             dgpost_cmd = [
-                "dgpost",
+                find_executable("dgpost"),
                 str(recipe),
                 "--patch",
                 str(output_dir / f"datagram_{d}"),
