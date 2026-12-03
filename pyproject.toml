@@ -5,13 +5,16 @@ description = "Data pipeline for eCO2R experiments at Empa"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
 dependencies = [
-    "yadg==6.2.4",
-    "dgpost==2.4",
     "dgbowl-schemas==125",
-    "pandas",
-    "openpyxl",
-    "pytz",
-    "matplotlib",
+    "dgpost==2.4",
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.10,<3.11",
+    "numpy>=2.3,<3",
+    "openpyxl>=3.1,<4",
+    "pandas>=2.3,<3",
+    "pytz>=2024.1",
+    "xarray>=2025.8,<2026.10",
+    "yadg==6.2.4",
 ]
 
 [build-system]
