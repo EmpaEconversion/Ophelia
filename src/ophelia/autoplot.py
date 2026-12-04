@@ -241,19 +241,17 @@ def make_graphGC(
 
     """
     directory = Path(path).parent
-    try:
-        electrochem_file = next(p for p in directory.iterdir() if p.name.endswith(".electro.xlsx"))
-    except StopIteration as err:
+    electrochem_files = visible_glob(directory, "*.electro.xlsx")
+    if not electrochem_files:
         msg = "No electrochem file found in the directory"
-        raise ValueError(msg) from err
-    df_electrochem = pd.read_excel(electrochem_file, skiprows=[1], engine="openpyxl")
+        raise FileNotFoundError(msg)
+    df_electrochem = pd.read_excel(electrochem_files[0], skiprows=[1], engine="openpyxl")
     df_electrochem.columns = ["utx_timestamp", *df_electrochem.columns[1:].tolist()]
-    try:
-        metadata_file = next(p for p in directory.iterdir() if p.name.endswith("-metadata.xlsx"))
-    except StopIteration as err:
+    metadata_files = visible_glob(directory, "*-metadata.xlsx")
+    if not metadata_files:
         msg = "No metadata file found in the directory"
-        raise ValueError(msg) from err
-    df_metadata = pd.read_excel(metadata_file, sheet_name="Metadata")
+        raise FileNotFoundError(msg)
+    df_metadata = pd.read_excel(metadata_files[0], sheet_name="Metadata")
 
     dir_flow_file = visible_glob(directory, "*flow_for_yadg.csv")[0]
     df_flow_raw = pd.read_csv(dir_flow_file)

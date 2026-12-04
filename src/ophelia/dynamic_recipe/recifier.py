@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import templates
+from ophelia._files import visible_glob
+from ophelia.dynamic_recipe import templates
 
 
 def generate_recipe(yadg_recipe_dir: Path, dgpost_recipe_dir: Path, data_folder_dir: Path) -> None:
@@ -120,15 +121,14 @@ def check_data(data_folder_dir: Path) -> dict[str, float | bool]:
     if not isinstance(data_folder_dir, Path):
         data_folder_dir = Path(data_folder_dir)
 
-    try:
-        metadata_files_dir = next(data_folder_dir.glob("*-metadata.xlsx"))
-    except StopIteration as exc:
-        exp_name = data_folder_dir.parent.name  # parent of 'data'
-        output_metadata = list(Path("Output", exp_name).glob("*-metadata.xlsx"))
-        if not output_metadata:
-            msg = f"No metadata file found in {data_folder_dir} or Output/{exp_name}"
-            raise FileNotFoundError(msg) from exc
-        metadata_files_dir = output_metadata[0]
+    exp_name = data_folder_dir.parent.name  # parent of 'data'
+    metadata_files = visible_glob(data_folder_dir, "*-metadata.xlsx") or visible_glob(
+        Path("Output", exp_name), "*-metadata.xlsx"
+    )
+    if not metadata_files:
+        msg = f"No metadata file found in {data_folder_dir} or Output/{exp_name}"
+        raise FileNotFoundError(msg)
+    metadata_files_dir = metadata_files[0]
 
     df_metadata = pd.read_excel(metadata_files_dir, sheet_name="Metadata")
     ph = float(
@@ -136,9 +136,9 @@ def check_data(data_folder_dir: Path) -> dict[str, float | bool]:
     )
     cathode_reaction = df_metadata[df_metadata["Metadata"] == "Cathode reaction"]["Value"].to_numpy()[0]
 
-    has_temp = any(data_folder_dir.glob("*temperature_for_yadg.csv"))
-    has_pressure = any(data_folder_dir.glob("*pressure_for_yadg.csv"))
-    has_lc = any(data_folder_dir.glob("*LC-data.xlsx"))
+    has_temp = bool(visible_glob(data_folder_dir, "*temperature_for_yadg.csv"))
+    has_pressure = bool(visible_glob(data_folder_dir, "*pressure_for_yadg.csv"))
+    has_lc = bool(visible_glob(data_folder_dir, "*LC-data.xlsx"))
 
     return {
         "pH": ph,

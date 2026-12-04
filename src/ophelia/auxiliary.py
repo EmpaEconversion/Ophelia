@@ -6,7 +6,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
-from ophelia._files import visible_glob
+from ophelia._files import visible_glob, visible_rglob
 from ophelia.slicer import multiplex, single
 
 
@@ -38,7 +38,7 @@ def data_slicer(base_dir: str | Path = "Data/", *, show_error: bool = False) -> 
     """
     print("Data slicing or preparation for yadg,dgpost status: \n")
 
-    dirs = [p.name for p in Path(base_dir).iterdir() if p.name not in {".DS_Store", "holder.gitignore"}]
+    dirs = [p.name for p in visible_glob(base_dir, "*") if p.is_dir()]
 
     for file in sorted(dirs):
         print("------------------------------------------------------------------")
@@ -66,12 +66,9 @@ def data_slicer(base_dir: str | Path = "Data/", *, show_error: bool = False) -> 
 
 
 def _find_gc_zip(data_folder_dir: str | Path) -> Path | None:
-    """Return the first file ending in '-GC.zip' found walking data_folder_dir, or None."""
-    for root, _, files in Path(data_folder_dir).walk():
-        for file in files:
-            if file.endswith("-GC.zip"):
-                return root / file
-    return None
+    """Return the first file ending in '-GC.zip' under data_folder_dir, or None."""
+    matches = visible_rglob(data_folder_dir, "*-GC.zip")
+    return matches[0] if matches else None
 
 
 def update_gc_zip_annotation(data_folder_dir: str | Path, annotation_name: str, sequence_location: str) -> None:
@@ -106,24 +103,21 @@ def update_gc_zip_annotation(data_folder_dir: str | Path, annotation_name: str, 
             zip_ref.extractall(temp_dir)
 
         # Step 4: Update the annotations in all .fusion-data files
-        for root, _, files in temp_dir.walk():
-            for file in files:
-                if file.endswith(".fusion-data"):
-                    file_path = root / file
-                    with file_path.open(encoding="utf-8") as f:
-                        data = json.load(f)
+        for file_path in visible_rglob(temp_dir, "*.fusion-data"):
+            with file_path.open(encoding="utf-8") as f:
+                data = json.load(f)
 
-                    # Update the "name" field in "annotations"
-                    if "annotations" in data and isinstance(data["annotations"], dict):
-                        data["annotations"]["name"] = annotation_name
+            # Update the "name" field in "annotations"
+            if "annotations" in data and isinstance(data["annotations"], dict):
+                data["annotations"]["name"] = annotation_name
 
-                    # Update the "location" field in "sequence"
-                    if "sequence" in data and isinstance(data["sequence"], dict):
-                        data["sequence"]["location"] = sequence_location
+            # Update the "location" field in "sequence"
+            if "sequence" in data and isinstance(data["sequence"], dict):
+                data["sequence"]["location"] = sequence_location
 
-                    # Save the updated content back to the file
-                    with file_path.open("w", encoding="utf-8") as f:
-                        json.dump(data, f, indent=4)
+            # Save the updated content back to the file
+            with file_path.open("w", encoding="utf-8") as f:
+                json.dump(data, f, indent=4)
 
         # Step 5: Rezip the content back and overwrite the original zip file
         with zipfile.ZipFile(zip_file_path, "w", zipfile.ZIP_DEFLATED) as zip_ref:

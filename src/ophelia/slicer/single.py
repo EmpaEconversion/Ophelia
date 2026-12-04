@@ -63,18 +63,18 @@ def stage_manager(folder_path: str | Path, folder_name: str, *, show_error: bool
     status_report = {}
     pass_status = []
     failed_status = []
-    if any(p.name.endswith("flow_for_yadg.csv") for p in folder_path.iterdir()):
+    if visible_glob(folder_path, "*flow_for_yadg.csv"):
         pass_status.append("Flow")
         proceed = True
     else:
         failed_status.append("Flow")
         proceed = False
-    if any(p.name.endswith("temperature_for_yadg.csv") for p in folder_path.iterdir()):
+    if visible_glob(folder_path, "*temperature_for_yadg.csv"):
         pass_status.append("Temperature")
     else:
         failed_status.append("Temperature")
 
-    if any(p.name.endswith("pressure_for_yadg.csv") for p in folder_path.iterdir()):
+    if visible_glob(folder_path, "*pressure_for_yadg.csv"):
         pass_status.append("Pressure")
     else:
         failed_status.append("Pressure")
@@ -91,9 +91,7 @@ def parse_temp(folder_path: str | Path) -> None:
     """Write temperature_for_yadg.csv from the PicoLog '*-temperature.csv' export."""
     folder_path = Path(folder_path)
     # find the original temp file and read it as a dataframe.
-    for fln in folder_path.iterdir():
-        if "-temperature.csv" in fln.name:
-            temp_file_path = fln
+    temp_file_path = visible_glob(folder_path, "*-temperature.csv")[0]
     df_original = pd.read_csv(temp_file_path)
     # Create a new dataframe to transfer the desired data
     df_transfer = pd.DataFrame()

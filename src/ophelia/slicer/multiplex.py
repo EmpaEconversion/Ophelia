@@ -71,7 +71,7 @@ def stage_manager(
             pass
 
     # Get unit folders
-    unit_folder_list = [f for f in folder_path.iterdir() if f.is_dir() and re.match(r"^U[0-9]+$", f.name)]
+    unit_folder_list = [f.name for f in folder_path.iterdir() if f.is_dir() and re.match(r"^U[0-9]+$", f.name)]
 
     status_report = {}
     for unit in unit_folder_list:
@@ -79,18 +79,18 @@ def stage_manager(
         unit_folder_path = folder_path / unit
         pass_status = []
         failed_status = []
-        if any(p.name.endswith("flow_for_yadg.csv") for p in unit_folder_path.iterdir()):
+        if visible_glob(unit_folder_path, "*flow_for_yadg.csv"):
             pass_status.append("Flow")
             proceed = True
         else:
             failed_status.append("Flow")
             proceed = False
-        if any(p.name.endswith("temperature_for_yadg.csv") for p in unit_folder_path.iterdir()):
+        if visible_glob(unit_folder_path, "*temperature_for_yadg.csv"):
             pass_status.append("Temperature")
         else:
             failed_status.append("Temperature")
 
-        if any(p.name.endswith("pressure_for_yadg.csv") for p in unit_folder_path.iterdir()):
+        if visible_glob(unit_folder_path, "*pressure_for_yadg.csv"):
             pass_status.append("Pressure")
         else:
             failed_status.append("Pressure")
@@ -110,7 +110,7 @@ def move_gc_files(folder_path: str | Path) -> None:
     """
     folder_path = Path(folder_path)
 
-    for gc_collection_file in folder_path.glob("collection*GC.zip"):
+    for gc_collection_file in visible_glob(folder_path, "collection*GC.zip"):
         name_split = gc_collection_file.name.split("-")
         list_unit = [unit for idx, unit in enumerate(name_split) if idx != 0 and idx != len(name_split) - 1]
 
@@ -123,7 +123,7 @@ def move_gc_files(folder_path: str | Path) -> None:
             zip_ref.extractall(new_folder_path)  # Extract all to the new directory
 
         # Get the list of files in the extracted directory, sort it
-        files = sorted([f.name for f in new_folder_path.iterdir() if f.is_file()])
+        files = sorted(f.name for f in visible_glob(new_folder_path, "*") if f.is_file())
 
         # TODO: units are assigned by position, not by anything inside each file, so one missing or extra
         # run shifts every later run to the wrong unit.
@@ -302,7 +302,7 @@ def parse_flow(folder_path: str | Path) -> None:
     """
     folder_path = Path(folder_path)
 
-    for flow_path in folder_path.glob("collection*flow.csv"):
+    for flow_path in visible_glob(folder_path, "collection*flow.csv"):
         name_split = flow_path.name.split("-")
         list_unit = [unit for idx, unit in enumerate(name_split) if idx != 0 and idx != len(name_split) - 1]
 

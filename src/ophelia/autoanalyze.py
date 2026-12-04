@@ -12,7 +12,8 @@ from pathlib import Path
 import pandas as pd
 import xarray as xr
 
-from .dynamic_recipe import recifier
+from ophelia._files import visible_glob
+from ophelia.dynamic_recipe import recifier
 
 
 def find_executable(name: str) -> str:
@@ -30,7 +31,7 @@ def unpack_gc_zips(folder: Path) -> None:
 
     yadg's preset mode does not open zip archives.
     """
-    for zip_path in folder.glob("*GC.zip"):
+    for zip_path in visible_glob(folder, "*GC.zip"):
         with zipfile.ZipFile(zip_path) as zf:
             for member in zf.namelist():
                 if "/" not in member and member.endswith(".fusion-data"):
@@ -126,7 +127,7 @@ def lc_check(folder_path: Path) -> None:
     if not isinstance(folder_path, Path):
         folder_path = Path(folder_path)
     try:
-        matches = list(folder_path.glob("*LC.xlsx"))
+        matches = visible_glob(folder_path, "*LC.xlsx")
         if not matches:
             return
         df_lc = pd.read_excel(matches[0], sheet_name=1)
@@ -168,12 +169,12 @@ def run_yadg_dgpost(
     dgpost_recipe_dir.mkdir(parents=True, exist_ok=True)
 
     if manual_recipe:
-        yadg_src_list = sorted([p for p in Path("Recipe/yadg").iterdir() if p.is_file()])
+        yadg_src_list = sorted(visible_glob("Recipe/yadg", "*.yaml"))
         if not yadg_src_list:
             msg = "No yadg recipe found in Recipe/yadg."
             raise FileNotFoundError(msg)
         shutil.copy2(yadg_src_list[0], yadg_recipe_dir)
-        for recipe in sorted([p for p in Path("Recipe/dgpost").iterdir() if p.is_file()]):
+        for recipe in sorted(visible_glob("Recipe/dgpost", "*.yaml")):
             shutil.copy2(recipe, dgpost_recipe_dir)
     else:
         recifier.generate_recipe(str(yadg_recipe_dir), str(dgpost_recipe_dir), str(input_path))
@@ -181,16 +182,16 @@ def run_yadg_dgpost(
     if not recipe_output_dir.exists():
         shutil.copytree(base / "recipe", recipe_output_dir)
 
-    yadg_files = sorted([p for p in yadg_recipe_dir.iterdir() if p.is_file()])
+    yadg_files = sorted(visible_glob(yadg_recipe_dir, "*.yaml"))
     if not yadg_files:
         msg = f"No yadg recipe found in {yadg_recipe_dir}"
         raise FileNotFoundError(msg)
     yadg_recipe = yadg_files[0]
 
-    dgpost_recipes = sorted([p for p in dgpost_recipe_dir.iterdir() if p.is_file()])
+    dgpost_recipes = sorted(visible_glob(dgpost_recipe_dir, "*.yaml"))
 
     try:
-        metadata_files = list(input_path.glob("*-metadata.xlsx"))
+        metadata_files = visible_glob(input_path, "*-metadata.xlsx")
         if not metadata_files:
             msg = "Metadata file not found in the data folder."
             raise FileNotFoundError(msg)
@@ -200,7 +201,7 @@ def run_yadg_dgpost(
 
     files_to_transfer = []
     for pattern in ["*flow_for_yadg.csv", "*pressure_for_yadg.csv", "*temperature_for_yadg.csv"]:
-        match = list(input_path.glob(pattern))
+        match = visible_glob(input_path, pattern)
         if match:
             files_to_transfer.append(match[0])
     for f in files_to_transfer:
