@@ -9,78 +9,32 @@ from matplotlib import pyplot as plt
 
 from ophelia._files import visible_glob, visible_rglob
 
+COLORS = (
+    "#4169e1",
+    "#FD3216",
+    "#AB63FA",
+    "#FFA15A",
+    "#B6E880",
+    "#3fa3f4",
+    "#FF97FF",
+    "#B16833",
+    "#FF6692",
+    "mediumslateblue",
+)
 
-# Auxilary functions
-def hue(name: str) -> str:
-    """Get hexadecimal color code corresponding to the given color name.
-
-    This is used for customizing the colors in graphs.
-
-    Args:
-        name (str): The name of the color.
-
-    Returns:
-        str: The hexadecimal color code.
-
-    """
-    dictionary = {
-        "royalblue": "#4169e1",
-        "C0": "#4169e1",
-        "red": "#FD3216",
-        "C1": "#FD3216",
-        "purple": "#AB63FA",
-        "C2": "#AB63FA",
-        "orange": "#FFA15A",
-        "C3": "#FFA15A",
-        "lightgreen": "#B6E880",
-        "C4": "#B6E880",
-        "lamen": "#3fa3f4",
-        "C5": "#3fa3f4",
-        "pink": "#FF97FF",
-        "C6": "#FF97FF",
-        "brown": "#B16833",
-        "C7": "#B16833",
-        "rose": "#FF6692",
-        "C8": "#FF6692",
-        "C9": "mediumslateblue",
-        "H2": "#4169e1",
-        "C2H4": "#FD3216",
-        "CO": "#AB63FA",
-        "CH4": "#FFA15A",
-        "EtOH": "#B6E880",
-        "Overall": "#3fa3f4",
-    }
-    return dictionary[name]
-
-
-def get_chem_name(name: str) -> str:
-    """Get the correct name for the chemical used in the analysis to be displayed in the legend of the graph.
-
-    Args:
-        name (str): The name of the chemical.
-
-    Returns:
-        str: The correct name for the chemical.
-
-    """
-    dictionary = {
-        "C3H6": "C$_3$H$_6$",
-        "N2O": "N$_2$O",
-        "H2": "H$_2$",
-        "C3H8": "C$_3$H$_8$",
-        "CO2": "CO$_2$",
-        "C2H6": "C$_2$H$_6$",
-        "C2H4": "C$_2$H$_4$",
-        "CH4": "CH$_4$",
-        "N2": "N$_2$",
-        "O2": "O$_2$",
-        "Overall": "FE$_{tot}$ (Gas)",
-    }
-    try:
-        chem_name = dictionary[name]
-    except:
-        chem_name = name
-    return chem_name
+CHEMICAL_NAMES = {
+    "C3H6": "C$_3$H$_6$",
+    "N2O": "N$_2$O",
+    "H2": "H$_2$",
+    "C3H8": "C$_3$H$_8$",
+    "CO2": "CO$_2$",
+    "C2H6": "C$_2$H$_6$",
+    "C2H4": "C$_2$H$_4$",
+    "CH4": "CH$_4$",
+    "N2": "N$_2$",
+    "O2": "O$_2$",
+    "Overall": "FE$_{tot}$ (Gas)",
+}
 
 
 def gen_df_feGC(input_df: pd.DataFrame) -> pd.DataFrame:
@@ -144,26 +98,6 @@ def gen_df_feLC(input_df: pd.DataFrame) -> pd.DataFrame:
     return df_feLC
 
 
-def get_chem_nameLC(name: str) -> str:
-    """Get the correct chemical name for the legend in the LC graph.
-
-    Args:
-        name (str): The name of the chemical.
-
-    Returns:
-        str: The correct chemical name for the legend.
-
-    """
-    dictionary = {
-        "Overall": "FE$_{tot}$ (Liquid)",
-    }
-    try:
-        chem_name = dictionary[name]
-    except:
-        chem_name = name
-    return chem_name
-
-
 # Visualization functions
 def make_graphLC(path_LC: str | Path, fig: str | Path | None = None, dpi: int | None = None) -> None:
     """Plot the result of the experiment with Liquid Chromatography (LC) data.
@@ -198,7 +132,7 @@ def make_graphLC(path_LC: str | Path, fig: str | Path | None = None, dpi: int | 
             df_feLC[chem_name] * 100,
             marker="o",
             alpha=0.8,
-            label=get_chem_nameLC(chem_name),
+            label="FE$_{tot}$ (Liquid)" if chem_name == "Overall" else chem_name,
             color=plt.cm.rainbow(idx / len(ls_chemicalLC)),
         )
 
@@ -584,10 +518,10 @@ def make_graphGC(
         ax_fe_major.plot(
             df_feGC["time"] / 60,
             df_feGC[chemical_name] * 100,
-            label=get_chem_name(chemical_name),
+            label=CHEMICAL_NAMES.get(chemical_name, chemical_name),
             marker="o",
             alpha=0.8,
-            color=hue(f"C{idx_chemical}"),
+            color=COLORS[idx_chemical],
         )
 
     ax_fe_major.legend(loc="upper right", bbox_to_anchor=(1.235, 1.027))
@@ -608,7 +542,7 @@ def make_graphGC(
         ax_fe_minor.plot(
             df_feGC["time"] / 60,
             df_feGC[chemical_name] * 100,
-            label=get_chem_name(chemical_name),
+            label=CHEMICAL_NAMES.get(chemical_name, chemical_name),
             marker="o",
             alpha=0.8,
             color=plt.cm.rainbow(idx_chemical / len(ls_minor_product)),
