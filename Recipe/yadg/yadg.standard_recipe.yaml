@@ -36,10 +36,9 @@ steps:
   - parser: chromdata
     input:
         folders: ["."]
-        suffix: "zip"
-        contains: "GC"
-    parameters: 
-        filetype: "fusion.zip"
+        suffix: "fusion-data"
+    parameters:
+        filetype: "fusion.json"
     tag: gas_products
   - parser: chromdata
     input:
