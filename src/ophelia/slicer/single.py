@@ -1,15 +1,16 @@
-# Slice and prepare files (data from a single run experiment) for yadg and dgpost
-import os
+"""Slice and prepare files (data from a single run experiment) for yadg and dgpost."""
+
 import glob
-import pandas as pd
-import datetime
-from datetime import datetime, timedelta
-import time
-import pytz
-import zipfile
 import json
+import os
 import shutil
+import time
 import traceback
+import zipfile
+from datetime import datetime, timedelta
+
+import pandas as pd
+import pytz
 
 
 def stage_manager(folder_path, folder_name, show_error=False):
@@ -18,18 +19,18 @@ def stage_manager(folder_path, folder_name, show_error=False):
     if show_error == True:
         try:
             praser_pressure(folder_path)
-        except Exception as e:
+        except Exception:
             traceback.print_exc()
         try:
             praser_temp(folder_path)
-        except Exception as e:
+        except Exception:
             traceback.print_exc()
         try:
             praser_flow_custom(folder_path)
         except:
             try:
                 praser_flow_drycal(folder_path)
-            except Exception as e:
+            except Exception:
                 traceback.print_exc()
     else:
         try:
@@ -106,7 +107,7 @@ def praser_pressure(folder_path):
     if not pressure_log_files:
         raise FileNotFoundError("No pressure log file found.")
 
-    with open(pressure_log_files[0], "r") as f:
+    with open(pressure_log_files[0]) as f:
         last_line = f.readlines()[-1]
         start_time_str = last_line.split(" Start Graph ")[0]
         start_time = datetime.strptime(start_time_str, "%m/%d/%Y %H:%M:%S.%f")  # Updated format string
@@ -149,7 +150,9 @@ def drycal_convert(filepath):
 
     # Convert time data to seconds
     time_in_sec = df["Time"].apply(lambda t: datetime.strptime(t, "%I:%M:%S %p").time())
-    time_in_sec = time_in_sec.apply(lambda t: timedelta(hours=t.hour, minutes=t.minute, seconds=t.second).total_seconds())
+    time_in_sec = time_in_sec.apply(
+        lambda t: timedelta(hours=t.hour, minutes=t.minute, seconds=t.second).total_seconds()
+    )
 
     # Add UTC timestamp to new DataFrame
     new_df["Time"] = date.timestamp() + time_in_sec
@@ -221,7 +224,8 @@ def filter_data_custom(df, gc_sampling_times, removal_window=120, collecting_win
     # For each gc sampling time, update the mask to include the desired data.
     for gc_time in gc_sampling_times:
         mask = mask | (
-            (df["Unix timestamp"] > gc_time + removal_window) & (df["Unix timestamp"] < gc_time + removal_window + collecting_window)
+            (df["Unix timestamp"] > gc_time + removal_window)
+            & (df["Unix timestamp"] < gc_time + removal_window + collecting_window)
         )
     # Apply the mask to the dataframe to filter rows
     new_df = df[mask]
@@ -239,16 +243,20 @@ def get_Vstd(Vm, Pm, Tm):
 # Convert non-standard flow into nml/min ones - Adapted from Empa-17
 def flow_adjust(df_flow):
     df_flow_adj = pd.DataFrame({"Unix timestamp": [], "Flow": []})
-    for idx in range(0, len(df_flow)):
+    for idx in range(len(df_flow)):
         if df_flow["Unit of pressure"][idx] == "mBar":
-            df_append = pd.DataFrame({"Unix timestamp": [df_flow["Unix timestamp"][idx]], "Flow": [df_flow["Flow"][idx]]})
+            df_append = pd.DataFrame(
+                {"Unix timestamp": [df_flow["Unix timestamp"][idx]], "Flow": [df_flow["Flow"][idx]]}
+            )
         elif df_flow["Unit of pressure"][idx] == "kPa":
             df_append = pd.DataFrame(
                 {
                     "Unix timestamp": [df_flow["Unix timestamp"][idx]],
                     "Flow": [
                         get_Vstd(
-                            Vm=df_flow["Flow"][idx], Pm=df_flow["Measured flow pressure"][idx], Tm=df_flow["Measured flow temperature"][idx]
+                            Vm=df_flow["Flow"][idx],
+                            Pm=df_flow["Measured flow pressure"][idx],
+                            Tm=df_flow["Measured flow temperature"][idx],
                         )
                     ],
                 }

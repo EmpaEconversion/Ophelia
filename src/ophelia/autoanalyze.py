@@ -1,15 +1,18 @@
+"""Analysis functions for data pipeline."""
+
 import shutil
+import subprocess
 import sysconfig
 import time
 import zipfile
-import pandas as pd
-import subprocess
-import xarray as xr
 from functools import partial
 from multiprocessing import Pool, cpu_count
-from .dynamic_recipe import recifier
-from typing import List
 from pathlib import Path
+
+import pandas as pd
+import xarray as xr
+
+from .dynamic_recipe import recifier
 
 
 def find_executable(name: str) -> str:
@@ -17,9 +20,8 @@ def find_executable(name: str) -> str:
     scripts_dir = sysconfig.get_path("scripts")
     path = shutil.which(name, path=scripts_dir)
     if path is None:
-        raise FileNotFoundError(
-            f"'{name}' was not found in {scripts_dir}. Run 'uv sync' and use the project's .venv as the kernel."
-        )
+        msg = f"'{name}' was not found in {scripts_dir}. Run 'uv sync' and use the project's .venv as the kernel."
+        raise FileNotFoundError(msg)
     return path
 
 
@@ -53,9 +55,9 @@ def strip_uncertainties(nc_path: Path) -> None:
     tmp_path.replace(nc_path)
 
 
-def run_and_stream(cmd: List[str]) -> None:
-    """
-    Run a subprocess command and stream combined stdout+stderr live to Jupyter.
+def run_and_stream(cmd: list[str]) -> None:
+    """Run a subprocess command and stream combined stdout+stderr live to Jupyter.
+
     Raises CalledProcessError on non-zero exit.
     """
     proc = subprocess.Popen(
@@ -67,18 +69,15 @@ def run_and_stream(cmd: List[str]) -> None:
     buf = []
     assert proc.stdout is not None
     for line in proc.stdout:
-        print(line, end="")     # live output in notebook
+        print(line, end="")  # live output in notebook
         buf.append(line)
     proc.wait()
     if proc.returncode != 0:
-        raise subprocess.CalledProcessError(
-            proc.returncode, cmd, output="".join(buf)
-        )
-    
+        raise subprocess.CalledProcessError(proc.returncode, cmd, output="".join(buf))
+
 
 def exclaim_print(word: str, color: str = "yellow") -> None:
-    """
-    Print a highlighted message surrounded by stars in a chosen color.
+    """Print a highlighted message surrounded by stars in a chosen color.
 
     The number of stars above and below the message is equal to
     the length of the message plus 10 characters. The output is
@@ -92,6 +91,7 @@ def exclaim_print(word: str, color: str = "yellow") -> None:
 
     Returns:
         None
+
     """
     colors = {
         "red": "\033[91m",
@@ -114,14 +114,14 @@ def exclaim_print(word: str, color: str = "yellow") -> None:
 
 
 def lc_check(folder_path: Path) -> None:
-    """
-    Check the time offset in the liquid chromatography file.
+    """Check the time offset in the liquid chromatography file.
 
     Args:
         folder_path: Path to the data folder.
 
     Returns:
         None
+
     """
     if not isinstance(folder_path, Path):
         folder_path = Path(folder_path)
@@ -139,8 +139,7 @@ def lc_check(folder_path: Path) -> None:
 
 
 def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True, clean_temp_dir: bool = True) -> None:
-    """
-    Run yadg and dgpost on the given data folder.
+    """Run yadg and dgpost on the given data folder.
 
     Args:
         d: Directory name or Path under Recipe/data_for_dgbowl to process.
@@ -150,6 +149,7 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
 
     Returns:
         None
+
     """
     if not isinstance(d, Path):
         d = Path(d)
@@ -163,7 +163,8 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
 
     output_dir.mkdir(parents=True, exist_ok=True)
     if not isinstance(manual_recipe, bool):
-        raise ValueError("manual_recipe should be a boolean value. (True/False)")
+        msg = "manual_recipe should be a boolean value. (True/False)"
+        raise ValueError(msg)
 
     yadg_recipe_dir.mkdir(parents=True, exist_ok=True)
     dgpost_recipe_dir.mkdir(parents=True, exist_ok=True)
@@ -171,7 +172,8 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
     if manual_recipe:
         yadg_src_list = sorted([p for p in Path("Recipe/yadg").iterdir() if p.is_file()])
         if not yadg_src_list:
-            raise FileNotFoundError("No yadg recipe found in Recipe/yadg.")
+            msg = "No yadg recipe found in Recipe/yadg."
+            raise FileNotFoundError(msg)
         shutil.copy2(yadg_src_list[0], yadg_recipe_dir)
         for recipe in sorted([p for p in Path("Recipe/dgpost").iterdir() if p.is_file()]):
             shutil.copy2(recipe, dgpost_recipe_dir)
@@ -183,7 +185,8 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
 
     yadg_files = sorted([p for p in yadg_recipe_dir.iterdir() if p.is_file()])
     if not yadg_files:
-        raise FileNotFoundError(f"No yadg recipe found in {yadg_recipe_dir}")
+        msg = f"No yadg recipe found in {yadg_recipe_dir}"
+        raise FileNotFoundError(msg)
     yadg_recipe = yadg_files[0]
 
     dgpost_recipes = sorted([p for p in dgpost_recipe_dir.iterdir() if p.is_file()])
@@ -191,9 +194,10 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
     try:
         metadata_files = list(input_path.glob("*-metadata.xlsx"))
         if not metadata_files:
-            raise FileNotFoundError("Metadata file not found in the data folder.")
+            msg = "Metadata file not found in the data folder."
+            raise FileNotFoundError(msg)
         shutil.move(str(metadata_files[0]), output_dir / metadata_files[0].name)
-    except:
+    except:  # noqa: E722, S110
         pass
 
     files_to_transfer = []
@@ -209,7 +213,10 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
     exclaim_print(f"Start yadg on: {d}")
 
     yadg_cmd = [
-        find_executable("yadg"), "preset", "-p", "-a",
+        find_executable("yadg"),
+        "preset",
+        "-p",
+        "-a",
         str(yadg_recipe),
         str(input_path),
         str(output_dir / f"datagram_{d}.nc"),
@@ -221,7 +228,7 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
     if show_log:
         try:
             run_and_stream(yadg_cmd)
-        except subprocess.CalledProcessError as e:
+        except subprocess.CalledProcessError:
             yadg_success = False
             exclaim_print(f"[FAILED]!! yadg failed for {d}. dgpost will not be run.", color="red")
     else:
@@ -245,7 +252,7 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
             if show_log:
                 try:
                     run_and_stream(dgpost_cmd)
-                except subprocess.CalledProcessError as e:
+                except subprocess.CalledProcessError:
                     exclaim_print(f"\n[FAILED] dgpost for {d} with recipe {recipe.name}\n", color="red")
             else:
                 try:
@@ -262,8 +269,7 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
 
 
 def auto_dgbowl(multi_processing: bool = True, **kwargs) -> None:
-    """
-    Run yadg and dgpost on all the data folders in the data_for_dgbowl directory.
+    """Run yadg and dgpost on all the data folders in the data_for_dgbowl directory.
 
     Args:
         multi_processing: If True, use multiprocessing to process folders.
@@ -271,13 +277,14 @@ def auto_dgbowl(multi_processing: bool = True, **kwargs) -> None:
 
     Returns:
         None
+
     """
     data_root = Path("Recipe") / "data_for_dgbowl"
     dirs = sorted([p for p in data_root.iterdir() if p.is_dir()])
 
     if not dirs:
         print("No data folders found.")
-        return None
+        return
 
     if multi_processing:
         num_processes = min(cpu_count(), len(dirs))
@@ -291,5 +298,3 @@ def auto_dgbowl(multi_processing: bool = True, **kwargs) -> None:
         exclaim_print("Start processing yadg/dgpost (Using single CPU core)", color="green")
         for p in dirs:
             run_yadg_dgpost(Path(p.name), **kwargs)
-
-    return None

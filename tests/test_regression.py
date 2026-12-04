@@ -1,4 +1,5 @@
 """Run the full pipeline on stored inputs and compare with stored expected outputs."""
+
 import shutil
 import warnings
 from pathlib import Path
@@ -18,7 +19,6 @@ from ophelia import auxiliary as aux
 TESTS_DIR = Path(__file__).parent
 REPO_DIR = TESTS_DIR.parent
 DATA_DIR = TESTS_DIR / "data"
-
 
 
 def _read_table(xlsx_path: Path) -> pd.DataFrame:
