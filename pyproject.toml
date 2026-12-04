@@ -23,5 +23,32 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "pre-commit>=4.7.0",
     "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 120
+lint.select = ["ALL"]
+lint.ignore = [
+    "N803",
+    "N806",
+    "N815",
+    "PLR2004",
+    "TD002",
+    "TD003",
+    "D203",
+    "D213",
+    "COM812",
+]
+fix = true
+
+[tool.ruff.lint.extend-per-file-ignores]
+"tests/*.py" = [
+    "ANN001",  # Fixture params
+    "ARG001",  # Unused arg in func
+    "ARG002",  # Unused arg in method
+    "S101",    # Asserts allowed in tests
+    "PT011",   # Allow just checking for ValueError without match
 ]
