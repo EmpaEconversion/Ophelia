@@ -9,12 +9,7 @@ from ophelia.dynamic_recipe import templates
 
 
 def generate_recipe(yadg_recipe_dir: Path, dgpost_recipe_dir: Path, data_folder_dir: Path) -> None:
-    """Generate a recipe for yadg and dgpost.
-
-    This function generates the necessary recipes for both the yadg and dgpost script (if manual_recipe is False).
-    It first generates the YADG recipe by calling `generate_recipe_yadg` with the given directory,
-    and then generates the DGPost recipe by calling `generate_recipe_dgpost` with the specified
-    directories.
+    """Write the yadg recipe and the dgpost recipes for the data in data_folder_dir.
 
     Args:
         yadg_recipe_dir (Path): The directory where the yadg recipe will be generated.
@@ -25,14 +20,7 @@ def generate_recipe(yadg_recipe_dir: Path, dgpost_recipe_dir: Path, data_folder_
         None
 
     """
-    if not isinstance(yadg_recipe_dir, Path):
-        yadg_recipe_dir = Path(yadg_recipe_dir)
-    if not isinstance(dgpost_recipe_dir, Path):
-        dgpost_recipe_dir = Path(dgpost_recipe_dir)
-    if not isinstance(data_folder_dir, Path):
-        data_folder_dir = Path(data_folder_dir)
-
-    generate_recipe_yadg(yadg_recipe_dir)
+    (yadg_recipe_dir / "dynamically_generate_yadg_recipe.yaml").write_text(templates.template_yadg)
     generate_recipe_dgpost(dgpost_recipe_dir, data_folder_dir)
 
 
@@ -53,11 +41,6 @@ def generate_recipe_dgpost(dgpost_recipe_dir: Path, data_folder_dir: Path) -> No
         None
 
     """
-    if not isinstance(dgpost_recipe_dir, Path):
-        dgpost_recipe_dir = Path(dgpost_recipe_dir)
-    if not isinstance(data_folder_dir, Path):
-        data_folder_dir = Path(data_folder_dir)
-
     dict_check_data = check_data(data_folder_dir)
 
     # electro yaml
@@ -76,25 +59,6 @@ def generate_recipe_dgpost(dgpost_recipe_dir: Path, data_folder_dir: Path) -> No
         (dgpost_recipe_dir / "04_dynamically_generated_dgpost_LC.yaml").write_text(
             generate_recipe_dgpost_lc(dict_check_data)
         )
-
-
-def generate_recipe_yadg(yadg_recipe_dir: Path) -> None:
-    """Generate a recipe for yadg.
-
-    This function generates a YAML recipe for yadg by writing a predefined template
-    to a file in the specified directory. This template is stores in templates.py module.
-
-    Args:
-        yadg_recipe_dir (Path): The directory where the yadg recipe file will be generated.
-
-    Returns:
-        None
-
-    """
-    if not isinstance(yadg_recipe_dir, Path):
-        yadg_recipe_dir = Path(yadg_recipe_dir)
-
-    (yadg_recipe_dir / "dynamically_generate_yadg_recipe.yaml").write_text(templates.template_yadg)
 
 
 def check_data(data_folder_dir: Path) -> dict[str, float | bool]:
@@ -118,9 +82,6 @@ def check_data(data_folder_dir: Path) -> dict[str, float | bool]:
             - 'has_lc': (bool) True if the LC data file is found, False otherwise.
 
     """
-    if not isinstance(data_folder_dir, Path):
-        data_folder_dir = Path(data_folder_dir)
-
     exp_name = data_folder_dir.parent.name  # parent of 'data'
     metadata_files = visible_glob(data_folder_dir, "*-metadata.xlsx") or visible_glob(
         Path("Output", exp_name), "*-metadata.xlsx"
