@@ -14,7 +14,19 @@ import pytz
 from ophelia._files import visible_glob
 
 
-def stage_manager(folder_path, folder_name, show_error=False):
+def stage_manager(
+    folder_path: str | Path, folder_name: str, show_error: bool = False
+) -> dict[str, dict[str, dict]]:
+    """Slice pressure, temperature and flow data in one experiment folder for yadg.
+
+    Flow is parsed as the custom logger format, falling back to DryCal. The folder is copied to
+    Recipe/data_for_dgbowl/<folder_name>/data only if the flow file was written.
+
+    Returns:
+        {folder_name: {"pass": [...], "failed": [...], "proceed": bool}}, naming which of Flow,
+        Temperature and Pressure were sliced and whether the folder goes on to yadg/dgpost.
+
+    """
     folder_path = Path(folder_path)
     pass_status = []
     failed_status = []
@@ -79,7 +91,8 @@ def stage_manager(folder_path, folder_name, show_error=False):
     return status_report
 
 
-def praser_temp(folder_path):
+def praser_temp(folder_path: str | Path) -> None:
+    """Write temperature_for_yadg.csv from the PicoLog '*-temperature.csv' export."""
     folder_path = Path(folder_path)
     # find the original temp file and read it as a dataframe.
     for fln in folder_path.iterdir():
@@ -89,6 +102,7 @@ def praser_temp(folder_path):
     # Create a new dataframe to transfer the desired data
     df_transfer = pd.DataFrame()
     df_transfer.insert(0, "", df_original["Unnamed: 0"])
+    # TODO this loop overwrites the Cell temperature (C) column every time - double check
     for unit_num in range(1, 13):
         try:
             df_transfer.insert(1, "Cell temperature (C)", df_original[f"Unit {unit_num} Last (C)"])
@@ -99,7 +113,12 @@ def praser_temp(folder_path):
     df_transfer.to_csv(folder_path / "temperature_for_yadg.csv", index=False)
 
 
-def praser_pressure(folder_path):
+def praser_pressure(folder_path: str | Path) -> None:
+    """Write pressure_for_yadg.csv from the '*-pressure.txt' or '*-pressure.csv' log.
+
+    Times are offset by the start time in '*-pressurelog.txt', read as local time.
+    Only the gas and liquid columns of the last unit in the file are written.
+    """
     folder_path = Path(folder_path)
     try:
         pressure_file = visible_glob(folder_path, "*-pressure.txt")[0]
@@ -112,14 +131,17 @@ def praser_pressure(folder_path):
         raise FileNotFoundError("No pressure log file found.")
 
     with pressure_log_files[0].open() as f:
+        # TODO start time is timezone naive, use local time - only works if local time = instrument time
         last_line = f.readlines()[-1]
         start_time_str = last_line.split(" Start Graph ")[0]
-        start_time = datetime.strptime(start_time_str, "%m/%d/%Y %H:%M:%S.%f")  # Updated format string
+        start_time = datetime.strptime(start_time_str, "%m/%d/%Y %H:%M:%S.%f")
         start_time_unix = int(time.mktime(start_time.timetuple()))
 
     reactor_columns = [col for col in pressure_df.columns if "Gas(Read)[mbar]" in col or "Liquid(Read)[mbar]" in col]
 
+    # TODO: new_df gets overwritten every loop, only the last is returned??
     for column in reactor_columns:
+        # TODO this doesn't work from reactors >=10 - but I think only 8 in set up.
         reactor_name = column[:2]
         new_file_name = f"{reactor_name}-pressure.csv"
         new_file_path = folder_path / new_file_name
@@ -136,15 +158,23 @@ def praser_pressure(folder_path):
     new_df.to_csv(folder_path / "pressure_for_yadg.csv", index=False)
 
 
-def drycal_convert(filepath):
+def drycal_convert(filepath: str | Path) -> pd.DataFrame:
+    """Read a DryCal flow CSV into 'Time' (Unix timestamp) and 'Flow (nml per min)' columns.
+
+    The date comes from the filename's YYYYMMDD prefix; clock times are read in the local timezone.
+    TODO: Check if local timezone is a sensible choice
+    """
     # Read the CSV file, skipping the first 3 lines
     df = pd.read_csv(filepath, skiprows=3)
 
     # Create new DataFrame
     new_df = pd.DataFrame()
 
+
+    # TODO the datetime is timezone naive, and it silently corrupts if measurements go past midnight
     # Extract date string from filename and convert date string to datetime object
     filename = Path(filepath).name
+
     try:
         date_str = filename.split("_")[0]
         date = datetime.strptime(date_str, "%Y%m%d")
@@ -153,6 +183,7 @@ def drycal_convert(filepath):
         date = datetime.strptime(date_str, "%Y%m%d")
 
     # Convert time data to seconds
+
     time_in_sec = df["Time"].apply(lambda t: datetime.strptime(t, "%I:%M:%S %p").time())
     time_in_sec = time_in_sec.apply(
         lambda t: timedelta(hours=t.hour, minutes=t.minute, seconds=t.second).total_seconds()
@@ -167,8 +198,11 @@ def drycal_convert(filepath):
     return new_df
 
 
-# Function used to retrieve time stamp from the GC data. From modified from Empa-17_3
-def retrieve_timestamps(zip_filepath):
+def retrieve_timestamps(zip_filepath: str | Path) -> list[float]:
+    """Return the runTimeStamp of each .fusion-data file in a GC zip as Unix timestamps.
+
+    Adapted from Empa-17_3.
+    """
     timestamps = []
 
     # Open the zip file
@@ -193,11 +227,9 @@ def retrieve_timestamps(zip_filepath):
 
     return timestamps
 
-    # This function will remove the flow data within the range of GC sampling time.
 
-
-# filtering function for the flow data recorded from Drycal flow meter program.
-def filter_data_drycal(df, gc_sampling_times, removal_window=75):
+def filter_data_drycal(df: pd.DataFrame, gc_sampling_times: list[float], removal_window: float = 75) -> pd.DataFrame:
+    """Drop DryCal flow readings within removal_window seconds either side of each GC run."""
     # Initialize a mask to mark the rows to keep
     mask = pd.Series([True] * len(df), index=df.index)
 
@@ -214,7 +246,8 @@ def filter_data_drycal(df, gc_sampling_times, removal_window=75):
     return new_df
 
 
-def praser_flow_drycal(folder_path, removal_window=75):
+def praser_flow_drycal(folder_path: str | Path, removal_window: float = 75) -> None:
+    """Write flow_for_yadg.csv from a DryCal '*flow.csv', dropping readings near each GC run."""
     folder_path = Path(folder_path)
     df_formatted_flow = drycal_convert(visible_glob(folder_path, "*flow.csv")[0])
     gc_time = retrieve_timestamps(visible_glob(folder_path, "*GC.zip")[0])
@@ -222,8 +255,13 @@ def praser_flow_drycal(folder_path, removal_window=75):
     df_sliced.to_csv(folder_path / "flow_for_yadg.csv", index=False)
 
 
-# filtering function for the flow data recorded from custom-made flow program.
-def filter_data_custom(df, gc_sampling_times, removal_window=120, collecting_window=150):
+def filter_data_custom(
+    df: pd.DataFrame, gc_sampling_times: list[float], removal_window: float = 120, collecting_window: float = 150
+) -> pd.DataFrame:
+    """Keep custom-logger flow readings from removal_window to removal_window + collecting_window after each GC run.
+
+    Both windows are in seconds.
+    """
     # Initialize a mask to mark the rows to keep
     mask = pd.Series([False] * len(df), index=df.index)
     # For each gc sampling time, update the mask to include the desired data.
@@ -240,15 +278,22 @@ def filter_data_custom(df, gc_sampling_times, removal_window=120, collecting_win
     return new_df
 
 
-# Convert non-standard flow into nml/min ones - Adapted from Empa-17
-def get_Vstd(Vm, Pm, Tm):
+def get_Vstd(Vm: float, Pm: float, Tm: float) -> float:
+    """Convert a flow Vm measured at Pm (kPa) and Tm (°C) to standard conditions (0 °C, 1013.25 mbar).
+
+    Adapted from Empa-17.
+    """
     return (Pm * 10 / 1013.25) * (273.15 / (273.15 + Tm)) * Vm
 
 
-# Convert non-standard flow into nml/min ones - Adapted from Empa-17
-def flow_adjust(df_flow):
+def flow_adjust(df_flow: pd.DataFrame) -> pd.DataFrame:
+    """Return 'Unix timestamp' and 'Flow', converting rows logged in kPa to standard flow with get_Vstd.
+
+    Rows logged in mBar are kept unchanged. Adapted from Empa-17.
+    """
     df_flow_adj = pd.DataFrame({"Unix timestamp": [], "Flow": []})
     for idx in range(len(df_flow)):
+        # TODO if unit is not mBar or kPa this uses the previous rows value, probably unexpected
         if df_flow["Unit of pressure"][idx] == "mBar":
             df_append = pd.DataFrame(
                 {"Unix timestamp": [df_flow["Unix timestamp"][idx]], "Flow": [df_flow["Flow"][idx]]}
@@ -270,7 +315,8 @@ def flow_adjust(df_flow):
     return df_flow_adj
 
 
-def praser_flow_custom(folder_path, collecting_window=150):
+def praser_flow_custom(folder_path: str | Path, collecting_window: float = 150) -> None:
+    """Write flow_for_yadg.csv from the custom logger's '*flow.csv', keeping a window after each GC run."""
     folder_path = Path(folder_path)
     df_flow = flow_adjust(pd.read_csv(visible_glob(folder_path, "*flow.csv")[0]))
     gc_time = retrieve_timestamps(visible_glob(folder_path, "*GC.zip")[0])
