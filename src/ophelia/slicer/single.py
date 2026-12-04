@@ -1,19 +1,21 @@
 """Slice and prepare files (data from a single run experiment) for yadg and dgpost."""
 
-import glob
 import json
-import os
 import shutil
 import time
 import traceback
 import zipfile
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pandas as pd
 import pytz
 
+from ophelia._files import visible_glob
+
 
 def stage_manager(folder_path, folder_name, show_error=False):
+    folder_path = Path(folder_path)
     pass_status = []
     failed_status = []
     if show_error == True:
@@ -53,24 +55,24 @@ def stage_manager(folder_path, folder_name, show_error=False):
     status_report = {}
     pass_status = []
     failed_status = []
-    if any(filename.endswith("flow_for_yadg.csv") for filename in os.listdir(folder_path)):
+    if any(p.name.endswith("flow_for_yadg.csv") for p in folder_path.iterdir()):
         pass_status.append("Flow")
         proceed = True
     else:
         failed_status.append("Flow")
         proceed = False
-    if any(filename.endswith("temperature_for_yadg.csv") for filename in os.listdir(folder_path)):
+    if any(p.name.endswith("temperature_for_yadg.csv") for p in folder_path.iterdir()):
         pass_status.append("Temperature")
     else:
         failed_status.append("Temperature")
 
-    if any(filename.endswith("pressure_for_yadg.csv") for filename in os.listdir(folder_path)):
+    if any(p.name.endswith("pressure_for_yadg.csv") for p in folder_path.iterdir()):
         pass_status.append("Pressure")
     else:
         failed_status.append("Pressure")
     if proceed == True:
         move_from_folder = folder_path
-        move_to_folder = os.path.join(r"Recipe/data_for_dgbowl/", folder_name, "data")
+        move_to_folder = Path("Recipe/data_for_dgbowl") / folder_name / "data"
         shutil.copytree(move_from_folder, move_to_folder)
     status_report[folder_name] = {"pass": pass_status, "failed": failed_status, "proceed": proceed}
 
@@ -78,10 +80,11 @@ def stage_manager(folder_path, folder_name, show_error=False):
 
 
 def praser_temp(folder_path):
+    folder_path = Path(folder_path)
     # find the original temp file and read it as a dataframe.
-    for fln in os.listdir(folder_path):
-        if "-temperature.csv" in fln:
-            temp_file_path = os.path.join(folder_path, fln)
+    for fln in folder_path.iterdir():
+        if "-temperature.csv" in fln.name:
+            temp_file_path = fln
     df_original = pd.read_csv(temp_file_path)
     # Create a new dataframe to transfer the desired data
     df_transfer = pd.DataFrame()
@@ -93,21 +96,22 @@ def praser_temp(folder_path):
             pass
     df_transfer.insert(2, "Room temperature (C)", df_original["RT-external Last (C)"])
     # Export df_transfer to csv
-    df_transfer.to_csv(os.path.join(folder_path, "temperature_for_yadg.csv"), index=False)
+    df_transfer.to_csv(folder_path / "temperature_for_yadg.csv", index=False)
 
 
 def praser_pressure(folder_path):
+    folder_path = Path(folder_path)
     try:
-        pressure_file = glob.glob(os.path.join(folder_path, "*-pressure.txt"))[0]
+        pressure_file = visible_glob(folder_path, "*-pressure.txt")[0]
         pressure_df = pd.read_csv(pressure_file, sep="\t")
     except:
-        pressure_file = glob.glob(os.path.join(folder_path, "*-pressure.csv"))[0]
+        pressure_file = visible_glob(folder_path, "*-pressure.csv")[0]
         pressure_df = pd.read_csv(pressure_file)
-    pressure_log_files = glob.glob(os.path.join(folder_path, "*-pressurelog.txt"))
+    pressure_log_files = visible_glob(folder_path, "*-pressurelog.txt")
     if not pressure_log_files:
         raise FileNotFoundError("No pressure log file found.")
 
-    with open(pressure_log_files[0]) as f:
+    with pressure_log_files[0].open() as f:
         last_line = f.readlines()[-1]
         start_time_str = last_line.split(" Start Graph ")[0]
         start_time = datetime.strptime(start_time_str, "%m/%d/%Y %H:%M:%S.%f")  # Updated format string
@@ -118,7 +122,7 @@ def praser_pressure(folder_path):
     for column in reactor_columns:
         reactor_name = column[:2]
         new_file_name = f"{reactor_name}-pressure.csv"
-        new_file_path = os.path.join(folder_path, new_file_name)
+        new_file_path = folder_path / new_file_name
         timestamps = pressure_df["Time [s]"] + start_time_unix
 
         new_df = pd.DataFrame(
@@ -129,7 +133,7 @@ def praser_pressure(folder_path):
             }
         )
 
-    new_df.to_csv(os.path.join(folder_path, "pressure_for_yadg.csv"), index=False)
+    new_df.to_csv(folder_path / "pressure_for_yadg.csv", index=False)
 
 
 def drycal_convert(filepath):
@@ -140,7 +144,7 @@ def drycal_convert(filepath):
     new_df = pd.DataFrame()
 
     # Extract date string from filename and convert date string to datetime object
-    filename = os.path.basename(filepath)
+    filename = Path(filepath).name
     try:
         date_str = filename.split("_")[0]
         date = datetime.strptime(date_str, "%Y%m%d")
@@ -211,10 +215,11 @@ def filter_data_drycal(df, gc_sampling_times, removal_window=75):
 
 
 def praser_flow_drycal(folder_path, removal_window=75):
-    df_formatted_flow = drycal_convert(glob.glob(os.path.join(folder_path, "*flow.csv"))[0])
-    gc_time = retrieve_timestamps(glob.glob(os.path.join(folder_path, "*GC.zip"))[0])
+    folder_path = Path(folder_path)
+    df_formatted_flow = drycal_convert(visible_glob(folder_path, "*flow.csv")[0])
+    gc_time = retrieve_timestamps(visible_glob(folder_path, "*GC.zip")[0])
     df_sliced = filter_data_drycal(df=df_formatted_flow, gc_sampling_times=gc_time, removal_window=removal_window)
-    df_sliced.to_csv(os.path.join(folder_path, "flow_for_yadg.csv"), index=False)
+    df_sliced.to_csv(folder_path / "flow_for_yadg.csv", index=False)
 
 
 # filtering function for the flow data recorded from custom-made flow program.
@@ -266,9 +271,10 @@ def flow_adjust(df_flow):
 
 
 def praser_flow_custom(folder_path, collecting_window=150):
-    df_flow = flow_adjust(pd.read_csv(glob.glob(os.path.join(folder_path, "*flow.csv"))[0]))
-    gc_time = retrieve_timestamps(glob.glob(os.path.join(folder_path, "*GC.zip"))[0])
+    folder_path = Path(folder_path)
+    df_flow = flow_adjust(pd.read_csv(visible_glob(folder_path, "*flow.csv")[0]))
+    gc_time = retrieve_timestamps(visible_glob(folder_path, "*GC.zip")[0])
     df_flow_sliced = filter_data_custom(df_flow, gc_sampling_times=gc_time, collecting_window=collecting_window)
     df_flow_sliced = df_flow_sliced.rename(columns={"Unix timestamp": "Time"})
     df_flow_sliced = df_flow_sliced.rename(columns={"Flow": "Flow (nml per min)"})
-    df_flow_sliced.to_csv(os.path.join(folder_path, "flow_for_yadg.csv"), index=False)
+    df_flow_sliced.to_csv(folder_path / "flow_for_yadg.csv", index=False)

@@ -1,16 +1,16 @@
 """Auxiliary functions for managing files."""
 
-import glob
 import json
-import os
 import shutil
 import zipfile
 from collections import Counter
+from pathlib import Path
 
-from .slicer import multiplex, single
+from ophelia._files import visible_glob
+from ophelia.slicer import multiplex, single
 
 
-def clear_dir(output_dir: str) -> None:
+def clear_dir(output_dir: str | Path) -> None:
     """Remove everything in specified output directory except '.gitignore'.
 
     Args:
@@ -20,13 +20,12 @@ def clear_dir(output_dir: str) -> None:
         None
 
     """
-    for item in os.listdir(output_dir):
-        item_path = os.path.join(output_dir, item)
-        if os.path.isdir(item_path) and item != ".gitignore":
+    for item_path in Path(output_dir).iterdir():
+        if item_path.is_dir() and item_path.name != ".gitignore":
             shutil.rmtree(item_path)
 
 
-def data_slicer(base_dir: str = "Data/", show_error: bool = False) -> None:
+def data_slicer(base_dir: str | Path = "Data/", show_error: bool = False) -> None:
     """Process the data folders for yadg/dgpost status, printing the results for each unit.
 
     Args:
@@ -40,12 +39,12 @@ def data_slicer(base_dir: str = "Data/", show_error: bool = False) -> None:
     """
     print("Data slicing or preparation for yadg,dgpost status: \n")
 
-    dirs = [d for d in os.listdir(base_dir) if d != ".DS_Store" and d != "holder.gitignore"]
+    dirs = [p.name for p in Path(base_dir).iterdir() if p.name not in {".DS_Store", "holder.gitignore"}]
 
     for file in sorted(dirs):
         print("------------------------------------------------------------------")
         print("Folder: ", file)
-        folder_path = os.path.join(base_dir, file)
+        folder_path = Path(base_dir) / file
 
         if file.startswith("Multiplex"):
             status_report = multiplex.stage_manager(folder_path, folder_name=file, show_error=show_error)
@@ -67,7 +66,16 @@ def data_slicer(base_dir: str = "Data/", show_error: bool = False) -> None:
         print("------------------------------------------------------------------")
 
 
-def update_gc_zip_annotation(data_folder_dir: str, annotation_name: str, sequence_location: str) -> None:
+def _find_gc_zip(data_folder_dir: str | Path) -> Path | None:
+    """Return the first file ending in '-GC.zip' found walking data_folder_dir, or None."""
+    for root, _, files in Path(data_folder_dir).walk():
+        for file in files:
+            if file.endswith("-GC.zip"):
+                return root / file
+    return None
+
+
+def update_gc_zip_annotation(data_folder_dir: str | Path, annotation_name: str, sequence_location: str) -> None:
     """Update annotations in a zip file ending with "-GC.zip" within a given directory.
 
     Args:
@@ -77,14 +85,7 @@ def update_gc_zip_annotation(data_folder_dir: str, annotation_name: str, sequenc
 
     """
     # Step 1: Locate the zip file ending with "-GC.zip"
-    zip_file_path = None
-    for root, _, files in os.walk(data_folder_dir):
-        for file in files:
-            if file.endswith("-GC.zip"):
-                zip_file_path = os.path.join(root, file)
-                break
-        if zip_file_path:
-            break
+    zip_file_path = _find_gc_zip(data_folder_dir)
 
     if not zip_file_path:
         print("No zip file ending with '-GC.zip' found in the specified directory.")
@@ -93,24 +94,24 @@ def update_gc_zip_annotation(data_folder_dir: str, annotation_name: str, sequenc
     print(f"Located zip file: {zip_file_path}")
 
     # Step 2: Define a temporary directory for unzipping
-    temp_dir = os.path.join(data_folder_dir, "temp_unzip")
+    temp_dir = Path(data_folder_dir) / "temp_unzip"
 
     try:
         # Ensure the temporary directory is empty before processing
-        if os.path.exists(temp_dir):
+        if temp_dir.exists():
             shutil.rmtree(temp_dir)
-        os.makedirs(temp_dir)
+        temp_dir.mkdir(parents=True)
 
         # Step 3: Unzip the file
         with zipfile.ZipFile(zip_file_path, "r") as zip_ref:
             zip_ref.extractall(temp_dir)
 
         # Step 4: Update the annotations in all .fusion-data files
-        for root, _, files in os.walk(temp_dir):
+        for root, _, files in temp_dir.walk():
             for file in files:
                 if file.endswith(".fusion-data"):
-                    file_path = os.path.join(root, file)
-                    with open(file_path, encoding="utf-8") as f:
+                    file_path = root / file
+                    with file_path.open(encoding="utf-8") as f:
                         data = json.load(f)
 
                     # Update the "name" field in "annotations"
@@ -122,15 +123,15 @@ def update_gc_zip_annotation(data_folder_dir: str, annotation_name: str, sequenc
                         data["sequence"]["location"] = sequence_location
 
                     # Save the updated content back to the file
-                    with open(file_path, "w", encoding="utf-8") as f:
+                    with file_path.open("w", encoding="utf-8") as f:
                         json.dump(data, f, indent=4)
 
         # Step 5: Rezip the content back and overwrite the original zip file
         with zipfile.ZipFile(zip_file_path, "w", zipfile.ZIP_DEFLATED) as zip_ref:
-            for root, _, files in os.walk(temp_dir):
+            for root, _, files in temp_dir.walk():
                 for file in files:
-                    file_path = os.path.join(root, file)
-                    zip_ref.write(file_path, os.path.relpath(file_path, temp_dir))
+                    file_path = root / file
+                    zip_ref.write(file_path, file_path.relative_to(temp_dir))
 
         print(f"Updated zip file saved at: {zip_file_path}")
 
@@ -139,12 +140,12 @@ def update_gc_zip_annotation(data_folder_dir: str, annotation_name: str, sequenc
 
     finally:
         # Step 6: Clean up temporary files and directories
-        if os.path.exists(temp_dir):
+        if temp_dir.exists():
             shutil.rmtree(temp_dir)
         print("Temporary files cleaned up.")
 
 
-def analyze_annotations(data_folder_dir: str) -> None:
+def analyze_annotations(data_folder_dir: str | Path) -> None:
     """Analyze and print the occurrences of unique values in "annotations:name" and "sequence:location"
     within the first zip file ending with "-GC.zip" found in the given directory.
 
@@ -153,14 +154,7 @@ def analyze_annotations(data_folder_dir: str) -> None:
 
     """
     # Step 1: Locate the zip file ending with "-GC.zip"
-    zip_file_path = None
-    for root, _, files in os.walk(data_folder_dir):
-        for file in files:
-            if file.endswith("-GC.zip"):
-                zip_file_path = os.path.join(root, file)
-                break
-        if zip_file_path:
-            break
+    zip_file_path = _find_gc_zip(data_folder_dir)
 
     if not zip_file_path:
         print("No zip file ending with '-GC.zip' found in the specified directory.")
@@ -211,7 +205,7 @@ def analyze_annotations(data_folder_dir: str) -> None:
         print(f"  Location: {location} : Occurrence: {count}")
 
 
-def zip_folder(output_folder: str = "./Output", zip_name: str = "./Output/output.zip") -> None:
+def zip_folder(output_folder: str | Path = "./Output", zip_name: str | Path = "./Output/output.zip") -> None:
     """Zips the specified folder, excluding the gitignore.
 
     Args:
@@ -223,13 +217,14 @@ def zip_folder(output_folder: str = "./Output", zip_name: str = "./Output/output
 
     """
     # List files to be zipped, excluding holder.gitignore
+    output_folder = Path(output_folder)
     files_to_zip = []
-    for root, _, files in os.walk(output_folder):
+    for root, _, files in output_folder.walk():
         for file in files:
             if file == "holder.gitignore":
                 continue
-            file_path = os.path.join(root, file)
-            files_to_zip.append((file_path, os.path.relpath(file_path, start=output_folder)))
+            file_path = root / file
+            files_to_zip.append((file_path, file_path.relative_to(output_folder)))
 
     # Create the ZIP file and add files from the pre-gathered list
     with zipfile.ZipFile(zip_name, "w", zipfile.ZIP_DEFLATED) as zipf:
@@ -239,19 +234,20 @@ def zip_folder(output_folder: str = "./Output", zip_name: str = "./Output/output
     print(f"Zipping complete. Archive saved as {zip_name}.")
 
 
-def unzip_and_organize(data_folder: str = "./Data") -> None:
+def unzip_and_organize(data_folder: str | Path = "./Data") -> None:
     """Unzips all .zip files in a specified directory, ensuring correct extraction.
 
     If a ZIP contains a single folder with the same name as the ZIP, extract only its contents.
     If a ZIP contains multiple folders/files, extract them directly into data_folder.
     """
     # Collect all .zip files in the directory
-    zip_files = glob.glob(f"{data_folder}/*.zip")
+    data_folder = Path(data_folder)
+    zip_files = visible_glob(data_folder, "*.zip")
 
     for zip_file in zip_files:
         # Define a temporary extraction folder
-        temp_extract_folder = os.path.join(data_folder, "temp_extraction")
-        os.makedirs(temp_extract_folder, exist_ok=True)
+        temp_extract_folder = data_folder / "temp_extraction"
+        temp_extract_folder.mkdir(parents=True, exist_ok=True)
 
         print(f"Unzipping {zip_file} into temporary directory...")
 
@@ -260,20 +256,19 @@ def unzip_and_organize(data_folder: str = "./Data") -> None:
             zip_ref.extractall(temp_extract_folder)
 
         # Get ZIP file's base name (without .zip)
-        zip_name = os.path.splitext(os.path.basename(zip_file))[0]
+        zip_name = zip_file.stem
 
         # Get list of extracted items
-        extracted_items = os.listdir(temp_extract_folder)
+        extracted_items = [p.name for p in temp_extract_folder.iterdir()]
 
         # Case 1: ZIP contains a single folder with the same name as the ZIP
         if len(extracted_items) == 1 and extracted_items[0] == zip_name:
-            extracted_folder_path = os.path.join(temp_extract_folder, zip_name)
-            extracted_contents = os.listdir(extracted_folder_path)
+            extracted_folder_path = temp_extract_folder / zip_name
 
-            final_folder = os.path.join(data_folder, zip_name)
+            final_folder = data_folder / zip_name
 
             # Remove any existing folder with the same name
-            if os.path.exists(final_folder):
+            if final_folder.exists():
                 shutil.rmtree(final_folder)
 
             # Move the entire extracted folder to the main directory
@@ -282,10 +277,10 @@ def unzip_and_organize(data_folder: str = "./Data") -> None:
         else:
             # Case 2: ZIP contains multiple folders/files -> Extract them directly
             for item in extracted_items:
-                shutil.move(os.path.join(temp_extract_folder, item), data_folder)
+                shutil.move(temp_extract_folder / item, data_folder)
 
         # Delete the original zip file and temporary extraction folder
-        os.remove(zip_file)
+        zip_file.unlink()
         shutil.rmtree(temp_extract_folder)
 
         print(f"Successfully extracted {zip_file} into {data_folder}")

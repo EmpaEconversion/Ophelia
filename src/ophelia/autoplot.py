@@ -1,12 +1,13 @@
 """Plotting functions."""
 
-import glob
-import os
 import traceback
+from pathlib import Path
 
 import pandas as pd
 from matplotlib import gridspec
 from matplotlib import pyplot as plt
+
+from ophelia._files import visible_glob
 
 
 # Auxilary functions
@@ -164,7 +165,7 @@ def get_chem_nameLC(name: str) -> str:
 
 
 # Visualization functions
-def make_graphLC(path_LC: str, fig: str | None = None, dpi: int | None = None) -> None:
+def make_graphLC(path_LC: str | Path, fig: str | Path | None = None, dpi: int | None = None) -> None:
     """Plot the result of the experiment with Liquid Chromatography (LC) data.
 
     Args:
@@ -181,7 +182,7 @@ def make_graphLC(path_LC: str, fig: str | None = None, dpi: int | None = None) -
     # Plotting
     # Controlling the overall size of the plot
     fig_LC = plt.figure()
-    filename = os.path.basename(path_LC)
+    filename = Path(path_LC).name
     title = filename.split("\\")[-1].split(".xlsx")[0]
     fig_LC.suptitle(title, fontsize=12)
     fig_LC.subplots_adjust(top=0.92)
@@ -214,8 +215,8 @@ def make_graphLC(path_LC: str, fig: str | None = None, dpi: int | None = None) -
 
 
 def make_graphGC(
-    path: str,
-    fig: str | None = None,
+    path: str | Path,
+    fig: str | Path | None = None,
     dpi: int | None = None,
     y_label_shift: float = -0.085,
     ytick_label_size: float = 11,
@@ -239,24 +240,20 @@ def make_graphGC(
         None
 
     """
-    directory = os.path.dirname(path)
+    directory = Path(path).parent
     try:
-        electrochem_file = os.path.join(
-            directory, [file for file in os.listdir(directory) if file.endswith(".electro.xlsx")][0]
-        )
+        electrochem_file = [p for p in directory.iterdir() if p.name.endswith(".electro.xlsx")][0]
     except:
         raise ValueError("No electrochem file found in the directory")
     df_electrochem = pd.read_excel(electrochem_file, skiprows=[1], engine="openpyxl")
     df_electrochem.columns = ["utx_timestamp"] + df_electrochem.columns[1:].tolist()
     try:
-        metadata_file = os.path.join(
-            directory, [file for file in os.listdir(directory) if file.endswith("-metadata.xlsx")][0]
-        )
+        metadata_file = [p for p in directory.iterdir() if p.name.endswith("-metadata.xlsx")][0]
     except:
         raise ValueError("No metadata file found in the directory")
     df_metadata = pd.read_excel(metadata_file, sheet_name="Metadata")
 
-    dir_flow_file = glob.glob(os.path.join(directory, "*flow_for_yadg.csv"))[0]
+    dir_flow_file = visible_glob(directory, "*flow_for_yadg.csv")[0]
     df_flow_raw = pd.read_csv(dir_flow_file)
 
     df_raw = pd.read_excel(path)  # Make a raw df from the GC file.
@@ -279,14 +276,14 @@ def make_graphGC(
     try:
         df_param.insert(len(df_param.columns), "Pgas", df_raw["P_gas [mbar]"][2:].reset_index(drop=True))
         df_param.insert(len(df_param.columns), "Pliquid", df_raw["P_liquid [mbar]"][2:].reset_index(drop=True))
-        dir_pressure_file = glob.glob(os.path.join(directory, "*pressure_for_yadg.csv"))[0]
+        dir_pressure_file = visible_glob(directory, "*pressure_for_yadg.csv")[0]
         df_pressure_raw = pd.read_csv(dir_pressure_file)
         P_data = True
     except:
         P_data = False
     try:
         df_param.insert(len(df_param.columns), "T_am", df_raw["T_ambient [°C]"][2:].reset_index(drop=True))
-        df_temp_file = glob.glob(os.path.join(directory, "*temperature_for_yadg.csv"))[0]
+        df_temp_file = visible_glob(directory, "*temperature_for_yadg.csv")[0]
         df_temp_raw = pd.read_csv(df_temp_file)
     except:
         pass
@@ -305,20 +302,16 @@ def make_graphGC(
 
     # Extracting metadata
     electrolyte_ph = float(
-        df_metadata[df_metadata["Metadata"] == "Cathode compartment electrolyte pH - SET"]["Value"].to_array()[0]
+        df_metadata[df_metadata["Metadata"] == "Cathode compartment electrolyte pH - SET"]["Value"].iloc[0]
     )
-    catholyte_volume = df_metadata[df_metadata["Metadata"] == "Cathode compartment electrolyte volume"][
-        "Value"
-    ].to_array()[0]
+    catholyte_volume = df_metadata[df_metadata["Metadata"] == "Cathode compartment electrolyte volume"]["Value"].iloc[0]
     catodic_electrolyte = df_metadata[
         df_metadata["Metadata"] == "Cathode electrolyte compartment solute content [name, concentration in M]"
-    ]["Value"].to_array()[0]
-    anolyte_volume = df_metadata[df_metadata["Metadata"] == "Anode compartment electrolyte volume"]["Value"].to_array()[
-        0
-    ]
+    ]["Value"].iloc[0]
+    anolyte_volume = df_metadata[df_metadata["Metadata"] == "Anode compartment electrolyte volume"]["Value"].iloc[0]
     anodic_electrolyte = df_metadata[
         df_metadata["Metadata"] == "Anode electrolyte compartment solute content [name, concentration in M]"
-    ]["Value"].to_array()[0]
+    ]["Value"].iloc[0]
 
     # Generate df containf Faradaic efficiency from the GC.
     df_feGC = gen_df_feGC(df_raw)
@@ -333,10 +326,10 @@ def make_graphGC(
     fig_GC = plt.figure()
 
     try:
-        filename = os.path.basename(path)
+        filename = Path(path).name
         title = filename.split(".xlsx")[0].split("datagram_")[-1].split(".GCdata")[0]
     except:
-        filename = os.path.basename(path)
+        filename = Path(path).name
         title = filename.split(".xlsx")[0]
     fig_GC.suptitle(title, fontsize=12)
     fig_GC.subplots_adjust(top=0.95)
@@ -641,12 +634,12 @@ def make_graphGC(
 
 
 def dir_make_graph(
-    dir: str = "Output",
+    dir: str | Path = "Output",
     type: str = "GC",
     save_fig: bool = False,
     format: str = "svg",
     dpi: int = 300,
-    path_output: str = None,
+    path_output: str | Path | None = None,
     **kwargs,
 ) -> None:
     """Plot graphs for files in the given directory.
@@ -677,13 +670,14 @@ def dir_make_graph(
         raise ValueError(msg)
 
     matching_files = []
-    if not os.path.isdir(dir):
+    graph_export = Path(dir) / "Graph Export"
+    if not Path(dir).is_dir():
         print(f"The path '{dir}' is not a valid directory.")
     else:
-        for root, _, files in os.walk(dir):
+        for root, _, files in Path(dir).walk():
             for file in files:
                 if substr in file:
-                    matching_files.append(os.path.join(root, file))
+                    matching_files.append(str(root / file))
 
         if not matching_files:
             print(f"No files containing '{substr}' were found in the given path.")
@@ -698,14 +692,12 @@ def dir_make_graph(
                     traceback.print_exc()
             elif save_fig is True:
                 if path_output is None:
-                    if os.path.isdir(os.path.join(dir, "Graph Export")):
-                        path_output = os.path.join(dir, "Graph Export")
-                    else:
-                        os.mkdir(os.path.join(dir, "Graph Export"))
-                        path_output = os.path.join(dir, "Graph Export")
-                file_name = os.path.basename(file_path).split(".xlsx")[0]
+                    if not graph_export.is_dir():
+                        graph_export.mkdir()
+                    path_output = graph_export
+                file_name = Path(file_path).name.split(".xlsx")[0]
                 file_name_full = file_name + "." + format
-                fig = os.path.join(path_output, file_name_full)
+                fig = Path(path_output) / file_name_full
                 try:
                     make_graphGC(file_path, fig=fig, dpi=dpi, **kwargs)
                 except Exception:
@@ -722,14 +714,12 @@ def dir_make_graph(
                     print("There is an error while trying to plot: " + file_path + " Please check the input file")
             elif save_fig is True:
                 if path_output is None:
-                    if os.path.isdir(os.path.join(dir, "Graph Export")):
-                        path_output = os.path.join(dir, "Graph Export")
-                    else:
-                        os.mkdir(os.path.join(dir, "Graph Export"))
-                        path_output = os.path.join(dir, "Graph Export")
-                file_name = os.path.basename(file_path).split(".xlsx")[0]
+                    if not graph_export.is_dir():
+                        graph_export.mkdir()
+                    path_output = graph_export
+                file_name = Path(file_path).name.split(".xlsx")[0]
                 file_name_full = file_name + "." + format
-                fig = os.path.join(path_output, file_name_full)
+                fig = Path(path_output) / file_name_full
                 make_graphLC(file_path, fig=fig, dpi=dpi)
             else:
                 print("save_fig can only be True or False")
