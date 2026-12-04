@@ -4,10 +4,10 @@ load:
     path: $PATCH.nc
     type: netcdf
   - as: electrodata
-    path: $PATCH.electro.pkl
+    path: $PATCH.electro.json
     type: table
   - as: peis
-    path: $PATCH.peis.pkl
+    path: $PATCH.peis.json
     type: table
 extract:
   - into: df
@@ -101,8 +101,6 @@ transform:
           H: 1
           O: -2
 save:
-  - table: df
-    as: $PATCH.GCdata.pkl
   - table: df
     as: $PATCH.GCdata.xlsx
     sigma: False

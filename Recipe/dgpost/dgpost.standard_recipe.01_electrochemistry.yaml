@@ -35,7 +35,7 @@ transform:
         output: Q
 save:
   - table: df
-    as: $PATCH.electro.pkl
+    as: $PATCH.electro.json
   - table: df
     as: $PATCH.electro.xlsx
     sigma: False

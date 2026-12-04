@@ -31,4 +31,4 @@ transform:
         imag: imag
 save:
   - table: traces
-    as: $PATCH.peis.pkl
+    as: $PATCH.peis.json
