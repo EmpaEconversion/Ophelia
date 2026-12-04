@@ -7,7 +7,7 @@ import pandas as pd
 from matplotlib import gridspec
 from matplotlib import pyplot as plt
 
-from ophelia._files import visible_glob, visible_rglob
+from ophelia._files import visible_glob
 
 COLORS = (
     "#4169e1",
@@ -609,7 +609,7 @@ def dir_make_graph(
     if not Path(dir).is_dir():
         print(f"The path '{dir}' is not a valid directory.")
     else:
-        matching_files = [str(p) for p in visible_rglob(dir, f"*{substr}*") if p.is_file()]
+        matching_files = [str(p) for p in visible_glob(dir, f"**/*{substr}*") if p.is_file()]
         if not matching_files:
             print(f"No files containing '{substr}' were found in the given path.")
 

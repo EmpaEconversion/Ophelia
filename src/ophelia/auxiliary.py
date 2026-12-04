@@ -6,7 +6,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
-from ophelia._files import visible_glob, visible_rglob
+from ophelia._files import visible_glob
 from ophelia.slicer import multiplex, single
 
 
@@ -67,7 +67,7 @@ def data_slicer(base_dir: str | Path = "Data/", *, show_error: bool = False) -> 
 
 def _find_gc_zip(data_folder_dir: str | Path) -> Path | None:
     """Return the first file ending in '-GC.zip' under data_folder_dir, or None."""
-    matches = visible_rglob(data_folder_dir, "*-GC.zip")
+    matches = visible_glob(data_folder_dir, "**/*-GC.zip")
     return matches[0] if matches else None
 
 
@@ -103,7 +103,7 @@ def update_gc_zip_annotation(data_folder_dir: str | Path, annotation_name: str, 
             zip_ref.extractall(temp_dir)
 
         # Step 4: Update the annotations in all .fusion-data files
-        for file_path in visible_rglob(temp_dir, "*.fusion-data"):
+        for file_path in visible_glob(temp_dir, "**/*.fusion-data"):
             with file_path.open(encoding="utf-8") as f:
                 data = json.load(f)
 
