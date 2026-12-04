@@ -114,7 +114,7 @@ def exclaim_print(word: str, color: str = "yellow") -> None:
     print("\n")
 
 
-def lc_check(folder_path: Path) -> None:
+def lc_check(folder_path: str | Path) -> None:
     """Check the time offset in the liquid chromatography file.
 
     Args:
@@ -124,8 +124,7 @@ def lc_check(folder_path: Path) -> None:
         None
 
     """
-    if not isinstance(folder_path, Path):
-        folder_path = Path(folder_path)
+    folder_path = Path(folder_path)
     try:
         matches = visible_glob(folder_path, "*LC.xlsx")
         if not matches:
@@ -177,7 +176,7 @@ def run_yadg_dgpost(
         for recipe in sorted(visible_glob("Recipe/dgpost", "*.yaml")):
             shutil.copy2(recipe, dgpost_recipe_dir)
     else:
-        recifier.generate_recipe(str(yadg_recipe_dir), str(dgpost_recipe_dir), str(input_path))
+        recifier.generate_recipe(yadg_recipe_dir, dgpost_recipe_dir, input_path)
 
     if not recipe_output_dir.exists():
         shutil.copytree(base / "recipe", recipe_output_dir)
