@@ -40,10 +40,9 @@ steps:
   - parser: chromdata
     input:
         folders: ["."]
-        suffix: "zip"
-        contains: "GC"
-    parameters: 
-        filetype: "fusion.zip"
+        suffix: "fusion-data"
+    parameters:
+        filetype: "fusion.json"
     tag: gas_products
   - parser: chromdata
     input:
@@ -126,7 +125,7 @@ transform:
         output: Q
 save:
   - table: df
-    as: $PATCH.electro.pkl
+    as: $PATCH.electro.json
   - table: df
     as: $PATCH.electro.xlsx
     sigma: False
@@ -166,7 +165,7 @@ transform:
         imag: imag
 save:
   - table: traces
-    as: $PATCH.peis.pkl
+    as: $PATCH.peis.json
 """
 
 
@@ -176,10 +175,10 @@ load:
     path: $PATCH.nc
     type: netcdf
   - as: electrodata
-    path: $PATCH.electro.pkl
+    path: $PATCH.electro.json
     type: table
   - as: peis
-    path: $PATCH.peis.pkl
+    path: $PATCH.peis.json
     type: table
 extract:
   - into: df
@@ -259,8 +258,6 @@ transform:
           O: -2
 save:
   - table: df
-    as: $PATCH.GCdata.pkl
-  - table: df
     as: $PATCH.GCdata.xlsx
     sigma: False
 """
@@ -299,10 +296,10 @@ load:
     path: $PATCH.nc
     type: netcdf
   - as: electrodata
-    path: $PATCH.electro.pkl
+    path: $PATCH.electro.json
     type: table   
   - as: peis
-    path: $PATCH.peis.pkl
+    path: $PATCH.peis.json
     type: table
 extract:
   - into: df
@@ -399,8 +396,6 @@ transform:
         rout: nout
         output: Xpm        
 save:
-  - table: df
-    as: $PATCH.LCdata.pkl
   - table: df
     as: $PATCH.LCdata.xlsx
     sigma: False"""

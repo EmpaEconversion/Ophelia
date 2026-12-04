@@ -1,8 +1,10 @@
 import shutil
 import sysconfig
 import time
+import zipfile
 import pandas as pd
 import subprocess
+import xarray as xr
 from functools import partial
 from multiprocessing import Pool, cpu_count
 from .dynamic_recipe import recifier
@@ -19,6 +21,36 @@ def find_executable(name: str) -> str:
             f"'{name}' was not found in {scripts_dir}. Run 'uv sync' and use the project's .venv as the kernel."
         )
     return path
+
+
+def unpack_gc_zips(folder: Path) -> None:
+    """Replace each *GC.zip in folder with the .fusion-data files at its top level.
+
+    yadg's preset mode does not open zip archives.
+    """
+    for zip_path in folder.glob("*GC.zip"):
+        with zipfile.ZipFile(zip_path) as zf:
+            for member in zf.namelist():
+                if "/" not in member and member.endswith(".fusion-data"):
+                    (folder / member).write_bytes(zf.read(member))
+        zip_path.unlink()
+
+
+def strip_uncertainties(nc_path: Path) -> None:
+    """Remove the uncertainty variables yadg writes alongside each value in a datagram.
+
+    dgpost 2.4 turns yadg 7's relative uncertainties into negative ones for negative values.
+    """
+    with xr.open_datatree(nc_path) as dt:
+        dt = dt.load()
+    for node in dt.subtree:
+        ds = node.to_dataset(inherit=False)
+        for var in ds.variables.values():
+            var.attrs.pop("ancillary_variables", None)
+        node.dataset = ds.drop_vars([name for name in ds.variables if str(name).endswith("_uncertainty")])
+    tmp_path = nc_path.with_suffix(".tmp.nc")
+    dt.to_netcdf(tmp_path, engine="h5netcdf")
+    tmp_path.replace(nc_path)
 
 
 def run_and_stream(cmd: List[str]) -> None:
@@ -173,6 +205,7 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
         shutil.copy2(f, output_dir / f.name)
 
     lc_check(input_path)
+    unpack_gc_zips(input_path)
     exclaim_print(f"Start yadg on: {d}")
 
     yadg_cmd = [
@@ -199,6 +232,7 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
             exclaim_print(f"[FAILED]!! yadg failed for {d}. dgpost will not be run.", color="red")
 
     if yadg_success:
+        strip_uncertainties(output_dir / f"datagram_{d}.nc")
         exclaim_print(f"Start dgpost on: {d}")
         for recipe in dgpost_recipes:
             dgpost_cmd = [
