@@ -39,15 +39,15 @@ def stage_manager(
         # TODO: only the second '_' part is kept, so "Multiplex_20250617_AvCarb1" becomes "20250617"
         exp_name = folder_name.split("_")[1]
         try:
-            praser_pressure(folder_path)
+            parse_pressure(folder_path)
         except Exception:
             traceback.print_exc()
         try:
-            praser_temp(folder_path)
+            parse_temp(folder_path)
         except Exception:
             traceback.print_exc()
         try:
-            praser_flow(folder_path)
+            parse_flow(folder_path)
         except Exception:
             traceback.print_exc()
 
@@ -60,15 +60,15 @@ def stage_manager(
         failed_status = []
         exp_name = folder_name.split("_")[1]
         try:
-            praser_pressure(folder_path)
+            parse_pressure(folder_path)
         except:
             pass
         try:
-            praser_temp(folder_path)
+            parse_temp(folder_path)
         except:
             pass
         try:
-            praser_flow(folder_path)
+            parse_flow(folder_path)
         except:
             pass
 
@@ -167,7 +167,7 @@ def move_gc_files(folder_path: str | Path) -> None:
         shutil.rmtree(new_folder_path)  # Remove the collection-GC directory
 
 
-def praser_pressure(folder_path: str | Path) -> None:
+def parse_pressure(folder_path: str | Path) -> None:
     """Write <unit>_pressure_for_yadg.csv into each U<N> folder from the combined pressure log.
 
     Reads '*-pressure.csv', falling back to tab-separated '*-pressure.txt'. Times are offset by the
@@ -202,7 +202,7 @@ def praser_pressure(folder_path: str | Path) -> None:
             pass
 
 
-def praser_temp(folder_path: str | Path) -> None:
+def parse_temp(folder_path: str | Path) -> None:
     """Write <unit>_temperature_for_yadg.csv into each U<N> folder from the PicoLog '*-temperature.csv' export.
 
     Unit N's cell temperature is the 'Unit N Last (C)' column.
@@ -256,7 +256,7 @@ def filter_data(
 
     Both windows are in seconds.
     """
-    # TODO: default collecting_window of 340 is never used, praser_flow [sic] passes 150
+    # TODO: default collecting_window of 340 is never used, parse_flow passes 150
     # TODO: windows overlap when GC runs are closer than removal_window + collecting_window, so little is dropped
     # Initialize a mask to mark the rows to keep
     mask = pd.Series([False] * len(df), index=df.index)
@@ -309,7 +309,7 @@ def flow_adjust(df_flow: pd.DataFrame) -> pd.DataFrame:
     return df_flow_adj
 
 
-def praser_flow(folder_path: str | Path) -> None:
+def parse_flow(folder_path: str | Path) -> None:
     """Write <unit>_flow_for_yadg.csv into each unit folder from 'collection-U1-U2-...-flow.csv'.
 
     Keeps a window after each of that unit's GC runs, so the per-unit GC zips from move_gc_files must exist.

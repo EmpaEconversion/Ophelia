@@ -14,9 +14,7 @@ import pytz
 from ophelia._files import visible_glob
 
 
-def stage_manager(
-    folder_path: str | Path, folder_name: str, show_error: bool = False
-) -> dict[str, dict[str, dict]]:
+def stage_manager(folder_path: str | Path, folder_name: str, show_error: bool = False) -> dict[str, dict[str, dict]]:
     """Slice pressure, temperature and flow data in one experiment folder for yadg.
 
     Flow is parsed as the custom logger format, falling back to DryCal. The folder is copied to
@@ -32,34 +30,34 @@ def stage_manager(
     failed_status = []
     if show_error == True:
         try:
-            praser_pressure(folder_path)
+            parse_pressure(folder_path)
         except Exception:
             traceback.print_exc()
         try:
-            praser_temp(folder_path)
+            parse_temp(folder_path)
         except Exception:
             traceback.print_exc()
         try:
-            praser_flow_custom(folder_path)
+            parse_flow_custom(folder_path)
         except:
             try:
-                praser_flow_drycal(folder_path)
+                parse_flow_drycal(folder_path)
             except Exception:
                 traceback.print_exc()
     else:
         try:
-            praser_pressure(folder_path)
+            parse_pressure(folder_path)
         except:
             pass
         try:
-            praser_temp(folder_path)
+            parse_temp(folder_path)
         except:
             pass
         try:
-            praser_flow_custom(folder_path)
+            parse_flow_custom(folder_path)
         except:
             try:
-                praser_flow_drycal(folder_path)
+                parse_flow_drycal(folder_path)
             except:
                 pass
 
@@ -91,7 +89,7 @@ def stage_manager(
     return status_report
 
 
-def praser_temp(folder_path: str | Path) -> None:
+def parse_temp(folder_path: str | Path) -> None:
     """Write temperature_for_yadg.csv from the PicoLog '*-temperature.csv' export."""
     folder_path = Path(folder_path)
     # find the original temp file and read it as a dataframe.
@@ -113,7 +111,7 @@ def praser_temp(folder_path: str | Path) -> None:
     df_transfer.to_csv(folder_path / "temperature_for_yadg.csv", index=False)
 
 
-def praser_pressure(folder_path: str | Path) -> None:
+def parse_pressure(folder_path: str | Path) -> None:
     """Write pressure_for_yadg.csv from the '*-pressure.txt' or '*-pressure.csv' log.
 
     Times are offset by the start time in '*-pressurelog.txt', read as local time.
@@ -169,7 +167,6 @@ def drycal_convert(filepath: str | Path) -> pd.DataFrame:
 
     # Create new DataFrame
     new_df = pd.DataFrame()
-
 
     # TODO the datetime is timezone naive, and it silently corrupts if measurements go past midnight
     # Extract date string from filename and convert date string to datetime object
@@ -246,7 +243,7 @@ def filter_data_drycal(df: pd.DataFrame, gc_sampling_times: list[float], removal
     return new_df
 
 
-def praser_flow_drycal(folder_path: str | Path, removal_window: float = 75) -> None:
+def parse_flow_drycal(folder_path: str | Path, removal_window: float = 75) -> None:
     """Write flow_for_yadg.csv from a DryCal '*flow.csv', dropping readings near each GC run."""
     folder_path = Path(folder_path)
     df_formatted_flow = drycal_convert(visible_glob(folder_path, "*flow.csv")[0])
@@ -315,7 +312,7 @@ def flow_adjust(df_flow: pd.DataFrame) -> pd.DataFrame:
     return df_flow_adj
 
 
-def praser_flow_custom(folder_path: str | Path, collecting_window: float = 150) -> None:
+def parse_flow_custom(folder_path: str | Path, collecting_window: float = 150) -> None:
     """Write flow_for_yadg.csv from the custom logger's '*flow.csv', keeping a window after each GC run."""
     folder_path = Path(folder_path)
     df_flow = flow_adjust(pd.read_csv(visible_glob(folder_path, "*flow.csv")[0]))
