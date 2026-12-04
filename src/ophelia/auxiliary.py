@@ -25,13 +25,12 @@ def clear_dir(output_dir: str | Path) -> None:
             shutil.rmtree(item_path)
 
 
-def data_slicer(base_dir: str | Path = "Data/", show_error: bool = False) -> None:
+def data_slicer(base_dir: str | Path = "Data/", *, show_error: bool = False) -> None:
     """Process the data folders for yadg/dgpost status, printing the results for each unit.
 
     Args:
         base_dir (str, optional): The base directory containing data folders. Defaults to 'Data/'.
-        show_error (bool, optional): Flag to indicate whether errors from single.stage_manager and multiplex.stage_manager
-        should be shown or not. Defaults to False.
+        show_error (bool, optional): Show errors from single.stage_manager and multiplex.stage_manager.
 
     Returns:
         None
@@ -146,11 +145,12 @@ def update_gc_zip_annotation(data_folder_dir: str | Path, annotation_name: str, 
 
 
 def analyze_annotations(data_folder_dir: str | Path) -> None:
-    """Analyze and print the occurrences of unique values in "annotations:name" and "sequence:location"
-    within the first zip file ending with "-GC.zip" found in the given directory.
+    """Print how many GC runs in the first '*-GC.zip' under data_folder_dir have each sample name and sequence.
+
+    Counts the 'annotations.name' and 'sequence.location' fields across the zip's .fusion-data files.
 
     Args:
-        data_folder_dir (str): Directory containing the data folder.
+        data_folder_dir: Folder searched, including subfolders, for the GC zip.
 
     """
     # Step 1: Locate the zip file ending with "-GC.zip"

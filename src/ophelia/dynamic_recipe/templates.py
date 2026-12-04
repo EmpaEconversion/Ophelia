@@ -1,13 +1,11 @@
-""" "
-This module contains the templates for the dynamically generated recipes for yadg and dgpost.
-"""
+"""Templates for the dynamically generated recipes for yadg and dgpost."""
 
 template_yadg = """metadata:
     provenance:
         type: manual
     version: "4.2"
     timezone: Europe/Berlin
-steps:  
+steps:
   - parser: electrochem
     input:
         folders: ["."]
@@ -53,7 +51,7 @@ steps:
         using:
             filename:
                 format: "%Y-%m-%d-%H-%M-%S%z"
-                len: 24 
+                len: 24
     parameters:
         filetype: "empalc.xlsx"
     tag: liquid_products
@@ -271,7 +269,7 @@ template_constant_t = """- value: 20
 template_has_temp = """
   - into: df
     from: dg
-    at: 
+    at:
       step: temperature
     columns:
       - key: Cell temperature (C)
@@ -297,7 +295,7 @@ load:
     type: netcdf
   - as: electrodata
     path: $PATCH.electro.json
-    type: table   
+    type: table
   - as: peis
     path: $PATCH.peis.json
     type: table
@@ -317,7 +315,7 @@ extract:
       - key: Ewe
         as: Ewe
       - key: I
-        as: I  
+        as: I
   - into: df
     from: dg
     at:
@@ -355,7 +353,7 @@ transform:
     with: electrochemistry.average_current
     using:
       - Q: Q
-        output: <I>  
+        output: <I>
   - table: df
     with: rates.flow_to_molar
     using:
@@ -394,7 +392,7 @@ transform:
         type: mixed
         rin: nin
         rout: nout
-        output: Xpm        
+        output: Xpm
 save:
   - table: df
     as: $PATCH.LCdata.xlsx

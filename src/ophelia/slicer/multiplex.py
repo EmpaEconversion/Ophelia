@@ -16,7 +16,7 @@ from ophelia._files import visible_glob
 
 
 def stage_manager(
-    folder_path: str | Path, folder_name: str, show_error: bool = False
+    folder_path: str | Path, folder_name: str, *, show_error: bool = False
 ) -> dict[str, dict[str, list[str] | bool]]:
     """Slice GC, pressure, temperature and flow data in a multiplex folder into its U<N> unit folders.
 
@@ -29,13 +29,11 @@ def stage_manager(
 
     """
     folder_path = Path(folder_path)
-    if show_error == True:
+    if show_error:
         try:
             move_gc_files(folder_path)
         except Exception:
             traceback.print_exc()
-        pass_status = []
-        failed_status = []
         # TODO: only the second '_' part is kept, so "Multiplex_20250617_AvCarb1" becomes "20250617"
         exp_name = folder_name.split("_")[1]
         try:
@@ -72,13 +70,9 @@ def stage_manager(
         except:
             pass
 
-    # Append the name of the unit folder into a list.
-    unit_folder_list = []
-    for entry in folder_path.iterdir():
-        if entry.is_dir():
-            # Using regex to check if directory name is UX where X is an integer
-            if re.match(r"^U[0-9]+$", entry.name):
-                unit_folder_list.append(entry.name)
+    # Get unit folders
+    unit_folder_list = [f for f in folder_path.iterdir() if f.is_dir() and re.match(r"^U[0-9]+$", f.name)]
+
     status_report = {}
     for unit in unit_folder_list:
         # Check the success of slicing flow, temp and pressure data.
@@ -100,7 +94,7 @@ def stage_manager(
             pass_status.append("Pressure")
         else:
             failed_status.append("Pressure")
-        if proceed == True:
+        if proceed:
             move_from_folder = unit_folder_path
             move_to_folder = Path("Recipe/data_for_dgbowl") / f"{exp_name}_Multiplex_{unit}" / "data"
             shutil.copytree(move_from_folder, move_to_folder)
@@ -115,12 +109,8 @@ def move_gc_files(folder_path: str | Path) -> None:
     Files are sorted by name and dealt to the units in turn, in the order the zip name lists them.
     """
     folder_path = Path(folder_path)
-    gc_collection = []
-    for entry in folder_path.iterdir():
-        if entry.name.startswith("collection") and entry.name.endswith("GC.zip"):
-            gc_collection.append(entry)
 
-    for gc_collection_file in gc_collection:
+    for gc_collection_file in folder_path.glob("collection*GC.zip"):
         name_split = gc_collection_file.name.split("-")
         list_unit = [unit for idx, unit in enumerate(name_split) if idx != 0 and idx != len(name_split) - 1]
 
@@ -266,21 +256,17 @@ def filter_data(
             (df["Unix timestamp"] > gc_time + removal_window)
             & (df["Unix timestamp"] < gc_time + removal_window + collecting_window)
         )
-    # Apply the mask to the dataframe to filter rows
-    new_df = df[mask]
-    # Reset the index of the new DataFrame and drop the old index
-    new_df = new_df.reset_index(drop=True)
-
-    return new_df
+    # Apply mask and reset index
+    return df[mask].reset_index(drop=True)
 
 
-def get_Vstd(Vm: float, Pm: float, Tm: float) -> float:
+def get_vstd(Vm: float, Pm: float, Tm: float) -> float:
     """Convert a flow Vm measured at Pm (kPa) and Tm (°C) to standard conditions (0 °C, 1013.25 mbar)."""
     return (Pm * 10 / 1013.25) * (273.15 / (273.15 + Tm)) * Vm
 
 
 def flow_adjust(df_flow: pd.DataFrame) -> pd.DataFrame:
-    """Return 'Unix timestamp' and 'Flow', converting rows logged in kPa to standard flow with get_Vstd.
+    """Return 'Unix timestamp' and 'Flow', converting rows logged in kPa to standard flow with get_vstd.
 
     Rows logged in mBar are kept unchanged.
     """
@@ -297,7 +283,7 @@ def flow_adjust(df_flow: pd.DataFrame) -> pd.DataFrame:
                 {
                     "Unix timestamp": [df_flow["Unix timestamp"][idx]],
                     "Flow": [
-                        get_Vstd(
+                        get_vstd(
                             Vm=df_flow["Flow"][idx],
                             Pm=df_flow["Measured flow pressure"][idx],
                             Tm=df_flow["Measured flow temperature"][idx],
@@ -315,13 +301,8 @@ def parse_flow(folder_path: str | Path) -> None:
     Keeps a window after each of that unit's GC runs, so the per-unit GC zips from move_gc_files must exist.
     """
     folder_path = Path(folder_path)
-    # Retrive the path to the flow file.
-    flow_collection = []
-    for entry in folder_path.iterdir():
-        if entry.name.startswith("collection") and entry.name.endswith("flow.csv"):
-            flow_collection.append(entry)
 
-    for flow_path in flow_collection:
+    for flow_path in folder_path.glob("collection*flow.csv"):
         name_split = flow_path.name.split("-")
         list_unit = [unit for idx, unit in enumerate(name_split) if idx != 0 and idx != len(name_split) - 1]
 

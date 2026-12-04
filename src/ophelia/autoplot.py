@@ -7,7 +7,7 @@ import pandas as pd
 from matplotlib import gridspec
 from matplotlib import pyplot as plt
 
-from ophelia._files import visible_glob
+from ophelia._files import visible_glob, visible_rglob
 
 
 # Auxilary functions
@@ -109,7 +109,7 @@ def gen_df_feGC(input_df: pd.DataFrame) -> pd.DataFrame:
     df_feGC.insert(len(df_feGC.columns), "Overall", df_feGC.sum(axis=1))
     df_feGC.insert(0, "utx", input_df["Unnamed: 0"][2:])
     df_feGC.insert(1, "time", input_df["Unnamed: 0"][2:] - input_df["Unnamed: 0"][2])
-    df_feGC.reset_index(drop=True, inplace=True)
+    df_feGC = df_feGC.reset_index(drop=True)
     df_feGC.index += 1
     return df_feGC
 
@@ -177,7 +177,7 @@ def make_graphLC(path_LC: str | Path, fig: str | Path | None = None, dpi: int | 
     """
     df_rawLC = pd.read_excel(path_LC)  # Make a raw df from the LC file.
     df_feLC = gen_df_feLC(df_rawLC)
-    ls_chemicalLC = [x for x in df_feLC.columns if x not in ["time"]]
+    ls_chemicalLC = [x for x in df_feLC.columns if x != "time"]
 
     # Plotting
     # Controlling the overall size of the plot
@@ -242,15 +242,17 @@ def make_graphGC(
     """
     directory = Path(path).parent
     try:
-        electrochem_file = [p for p in directory.iterdir() if p.name.endswith(".electro.xlsx")][0]
-    except:
-        raise ValueError("No electrochem file found in the directory")
+        electrochem_file = next(p for p in directory.iterdir() if p.name.endswith(".electro.xlsx"))
+    except StopIteration as err:
+        msg = "No electrochem file found in the directory"
+        raise ValueError(msg) from err
     df_electrochem = pd.read_excel(electrochem_file, skiprows=[1], engine="openpyxl")
-    df_electrochem.columns = ["utx_timestamp"] + df_electrochem.columns[1:].tolist()
+    df_electrochem.columns = ["utx_timestamp", *df_electrochem.columns[1:].tolist()]
     try:
-        metadata_file = [p for p in directory.iterdir() if p.name.endswith("-metadata.xlsx")][0]
-    except:
-        raise ValueError("No metadata file found in the directory")
+        metadata_file = next(p for p in directory.iterdir() if p.name.endswith("-metadata.xlsx"))
+    except StopIteration as err:
+        msg = "No metadata file found in the directory"
+        raise ValueError(msg) from err
     df_metadata = pd.read_excel(metadata_file, sheet_name="Metadata")
 
     dir_flow_file = visible_glob(directory, "*flow_for_yadg.csv")[0]
@@ -647,10 +649,11 @@ def dir_make_graph(
     Args:
         dir (str): The directory where the result files from the analysis are stored.
         type (str, optional): The type of graph to plot. Valid options are 'GC' and 'LC'. Defaults to 'GC'.
-        save_fig (bool, optional): If True, save the graph with the file format indicated in the format parameter. Defaults to False.
+        save_fig (bool, optional): Save the graph with the file format indicated in the format parameter.
         format (str, optional): The file format to save the graph in. Defaults to 'svg'.
         dpi (int, optional): The DPI (dots per inch) of the saved graph. Defaults to 300.
-        path_output (str, optional): The path to save the graph. If None, the graph will be saved in the same directory as the Jupyter notebook that runs this function.
+        path_output (str, optional): The path to save the graph.
+            If None, the graph will be saved in the same directory as the Jupyter notebook that runs this function.
         **kwargs: Additional keyword arguments passed to the `make_graphGC` function. These can include:
             - y_label_shift (float): Controlling the shift of the ylabel.
             - ytick_label_size (float): Controlling font size of numbers on y-axis.
@@ -674,11 +677,7 @@ def dir_make_graph(
     if not Path(dir).is_dir():
         print(f"The path '{dir}' is not a valid directory.")
     else:
-        for root, _, files in Path(dir).walk():
-            for file in files:
-                if substr in file:
-                    matching_files.append(str(root / file))
-
+        matching_files = [str(p) for p in visible_rglob(dir, f"*{substr}*") if p.is_file()]
         if not matching_files:
             print(f"No files containing '{substr}' were found in the given path.")
 

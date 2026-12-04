@@ -14,7 +14,7 @@ import pytz
 from ophelia._files import visible_glob
 
 
-def stage_manager(folder_path: str | Path, folder_name: str, show_error: bool = False) -> dict[str, dict[str, dict]]:
+def stage_manager(folder_path: str | Path, folder_name: str, *, show_error: bool = False) -> dict[str, dict]:
     """Slice pressure, temperature and flow data in one experiment folder for yadg.
 
     Flow is parsed as the custom logger format, falling back to DryCal. The folder is copied to
@@ -26,9 +26,7 @@ def stage_manager(folder_path: str | Path, folder_name: str, show_error: bool = 
 
     """
     folder_path = Path(folder_path)
-    pass_status = []
-    failed_status = []
-    if show_error == True:
+    if show_error:
         try:
             parse_pressure(folder_path)
         except Exception:
@@ -80,7 +78,7 @@ def stage_manager(folder_path: str | Path, folder_name: str, show_error: bool = 
         pass_status.append("Pressure")
     else:
         failed_status.append("Pressure")
-    if proceed == True:
+    if proceed:
         move_from_folder = folder_path
         move_to_folder = Path("Recipe/data_for_dgbowl") / folder_name / "data"
         shutil.copytree(move_from_folder, move_to_folder)
@@ -100,7 +98,7 @@ def parse_temp(folder_path: str | Path) -> None:
     # Create a new dataframe to transfer the desired data
     df_transfer = pd.DataFrame()
     df_transfer.insert(0, "", df_original["Unnamed: 0"])
-    # TODO this loop overwrites the Cell temperature (C) column every time - double check
+    # TODO: this loop overwrites the Cell temperature (C) column every time - double check
     for unit_num in range(1, 13):
         try:
             df_transfer.insert(1, "Cell temperature (C)", df_original[f"Unit {unit_num} Last (C)"])
@@ -126,10 +124,11 @@ def parse_pressure(folder_path: str | Path) -> None:
         pressure_df = pd.read_csv(pressure_file)
     pressure_log_files = visible_glob(folder_path, "*-pressurelog.txt")
     if not pressure_log_files:
-        raise FileNotFoundError("No pressure log file found.")
+        msg = "No pressure log file found."
+        raise FileNotFoundError(msg)
 
     with pressure_log_files[0].open() as f:
-        # TODO start time is timezone naive, use local time - only works if local time = instrument time
+        # TODO: start time is timezone naive, use local time - only works if local time = instrument time
         last_line = f.readlines()[-1]
         start_time_str = last_line.split(" Start Graph ")[0]
         start_time = datetime.strptime(start_time_str, "%m/%d/%Y %H:%M:%S.%f")
@@ -139,10 +138,8 @@ def parse_pressure(folder_path: str | Path) -> None:
 
     # TODO: new_df gets overwritten every loop, only the last is returned??
     for column in reactor_columns:
-        # TODO this doesn't work from reactors >=10 - but I think only 8 in set up.
+        # TODO: this doesn't work from reactors >=10 - but I think only 8 in set up.
         reactor_name = column[:2]
-        new_file_name = f"{reactor_name}-pressure.csv"
-        new_file_path = folder_path / new_file_name
         timestamps = pressure_df["Time [s]"] + start_time_unix
 
         new_df = pd.DataFrame(
@@ -168,7 +165,7 @@ def drycal_convert(filepath: str | Path) -> pd.DataFrame:
     # Create new DataFrame
     new_df = pd.DataFrame()
 
-    # TODO the datetime is timezone naive, and it silently corrupts if measurements go past midnight
+    # TODO: the datetime is timezone naive, and it silently corrupts if measurements go past midnight
     # Extract date string from filename and convert date string to datetime object
     filename = Path(filepath).name
 
@@ -234,13 +231,8 @@ def filter_data_drycal(df: pd.DataFrame, gc_sampling_times: list[float], removal
     for gc_time in gc_sampling_times:
         mask = mask & ((df["Time"] < (gc_time - removal_window)) | (df["Time"] > (gc_time + removal_window)))
 
-    # Apply the mask to the dataframe to filter rows
-    new_df = df[mask]
-
-    # Reset the index of the new DataFrame and drop the old index
-    new_df = new_df.reset_index(drop=True)
-
-    return new_df
+    # Mask and reset index
+    return df[mask].reset_index(drop=True)
 
 
 def parse_flow_drycal(folder_path: str | Path, removal_window: float = 75) -> None:
@@ -267,15 +259,11 @@ def filter_data_custom(
             (df["Unix timestamp"] > gc_time + removal_window)
             & (df["Unix timestamp"] < gc_time + removal_window + collecting_window)
         )
-    # Apply the mask to the dataframe to filter rows
-    new_df = df[mask]
-    # Reset the index of the new DataFrame and drop the old index
-    new_df = new_df.reset_index(drop=True)
-
-    return new_df
+    # Mask and reset index
+    return df[mask].reset_index(drop=True)
 
 
-def get_Vstd(Vm: float, Pm: float, Tm: float) -> float:
+def get_vstd(Vm: float, Pm: float, Tm: float) -> float:
     """Convert a flow Vm measured at Pm (kPa) and Tm (°C) to standard conditions (0 °C, 1013.25 mbar).
 
     Adapted from Empa-17.
@@ -284,13 +272,13 @@ def get_Vstd(Vm: float, Pm: float, Tm: float) -> float:
 
 
 def flow_adjust(df_flow: pd.DataFrame) -> pd.DataFrame:
-    """Return 'Unix timestamp' and 'Flow', converting rows logged in kPa to standard flow with get_Vstd.
+    """Return 'Unix timestamp' and 'Flow', converting rows logged in kPa to standard flow with get_vstd.
 
     Rows logged in mBar are kept unchanged. Adapted from Empa-17.
     """
     df_flow_adj = pd.DataFrame({"Unix timestamp": [], "Flow": []})
     for idx in range(len(df_flow)):
-        # TODO if unit is not mBar or kPa this uses the previous rows value, probably unexpected
+        # TODO: if unit is not mBar or kPa this uses the previous rows value, probably unexpected
         if df_flow["Unit of pressure"][idx] == "mBar":
             df_append = pd.DataFrame(
                 {"Unix timestamp": [df_flow["Unix timestamp"][idx]], "Flow": [df_flow["Flow"][idx]]}
@@ -300,7 +288,7 @@ def flow_adjust(df_flow: pd.DataFrame) -> pd.DataFrame:
                 {
                     "Unix timestamp": [df_flow["Unix timestamp"][idx]],
                     "Flow": [
-                        get_Vstd(
+                        get_vstd(
                             Vm=df_flow["Flow"][idx],
                             Pm=df_flow["Measured flow pressure"][idx],
                             Tm=df_flow["Measured flow temperature"][idx],

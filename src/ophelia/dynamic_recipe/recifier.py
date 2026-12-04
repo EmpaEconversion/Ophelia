@@ -10,7 +10,7 @@ from . import templates
 def generate_recipe(yadg_recipe_dir: Path, dgpost_recipe_dir: Path, data_folder_dir: Path) -> None:
     """Generate a recipe for yadg and dgpost.
 
-    This function generates the necessary recipes for both the yadg and dgpost script (if the manual_recipe is set to be False).
+    This function generates the necessary recipes for both the yadg and dgpost script (if manual_recipe is False).
     It first generates the YADG recipe by calling `generate_recipe_yadg` with the given directory,
     and then generates the DGPost recipe by calling `generate_recipe_dgpost` with the specified
     directories.
@@ -122,16 +122,19 @@ def check_data(data_folder_dir: Path) -> dict[str, float | bool]:
 
     try:
         metadata_files_dir = next(data_folder_dir.glob("*-metadata.xlsx"))
-    except StopIteration:
+    except StopIteration as exc:
         exp_name = data_folder_dir.parent.name  # parent of 'data'
         output_metadata = list(Path("Output", exp_name).glob("*-metadata.xlsx"))
         if not output_metadata:
-            raise FileNotFoundError(f"No metadata file found in {data_folder_dir} or Output/{exp_name}")
+            msg = f"No metadata file found in {data_folder_dir} or Output/{exp_name}"
+            raise FileNotFoundError(msg) from exc
         metadata_files_dir = output_metadata[0]
 
     df_metadata = pd.read_excel(metadata_files_dir, sheet_name="Metadata")
-    ph = float(df_metadata[df_metadata["Metadata"] == "Cathode compartment electrolyte pH - SET"]["Value"].values[0])
-    cathode_reaction = df_metadata[df_metadata["Metadata"] == "Cathode reaction"]["Value"].values[0]
+    ph = float(
+        df_metadata[df_metadata["Metadata"] == "Cathode compartment electrolyte pH - SET"]["Value"].to_numpy()[0]
+    )
+    cathode_reaction = df_metadata[df_metadata["Metadata"] == "Cathode reaction"]["Value"].to_numpy()[0]
 
     has_temp = any(data_folder_dir.glob("*temperature_for_yadg.csv"))
     has_pressure = any(data_folder_dir.glob("*pressure_for_yadg.csv"))
@@ -187,9 +190,8 @@ def generate_recipe_dgpost_gc(dict_check_data: dict) -> str:
     elif dict_check_data["cathode_reaction"] == "Carbon monoxide reduction":
         charge_per_carbon_atom = 2
     else:
-        raise ValueError(
-            "The cathode reaction filled in the metadata is not recognized. Charge per carbon atom cannot be determined."
-        )
+        msg = "The cathode reaction in the metadata is not recognized. Charge per carbon atom cannot be determined."
+        raise ValueError(msg)
 
     # Now use the templates in the function
     filled_gc_template = template_dgpost_gc_main.format(
@@ -201,8 +203,7 @@ def generate_recipe_dgpost_gc(dict_check_data: dict) -> str:
     )
 
     # Removing excess empty lines
-    formatted_gc_template = "\n".join([line for line in filled_gc_template.split("\n") if line.strip()])
-    return formatted_gc_template
+    return "\n".join([line for line in filled_gc_template.split("\n") if line.strip()])
 
 
 def generate_recipe_dgpost_lc(dict_check_data: dict) -> str:
@@ -240,9 +241,8 @@ def generate_recipe_dgpost_lc(dict_check_data: dict) -> str:
     elif dict_check_data["cathode_reaction"] == "Carbon monoxide reduction":
         charge_per_carbon_atom = 2
     else:
-        raise ValueError(
-            "The cathode reaction filled in the metadata is not recognized. Charge per carbon atom cannot be determined."
-        )
+        msg = "The cathode reaction in the metadata is not recognized. Charge per carbon atom cannot be determined."
+        raise ValueError(msg)
 
     # Now use the templates in the function
     filled_lc_template = template_dgpost_lc_main.format(
@@ -253,5 +253,4 @@ def generate_recipe_dgpost_lc(dict_check_data: dict) -> str:
     )
 
     # Removing excess empty lines
-    formatted_lc_template = "\n".join([line for line in filled_lc_template.split("\n") if line.strip()])
-    return formatted_lc_template
+    return "\n".join([line for line in filled_lc_template.split("\n") if line.strip()])

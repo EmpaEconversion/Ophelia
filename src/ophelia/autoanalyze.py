@@ -43,8 +43,8 @@ def strip_uncertainties(nc_path: Path) -> None:
 
     dgpost 2.4 turns yadg 7's relative uncertainties into negative ones for negative values.
     """
-    with xr.open_datatree(nc_path) as dt:
-        dt = dt.load()
+    with xr.open_datatree(nc_path) as f:
+        dt = f.load()
     for node in dt.subtree:
         ds = node.to_dataset(inherit=False)
         for var in ds.variables.values():
@@ -130,7 +130,7 @@ def lc_check(folder_path: Path) -> None:
         if not matches:
             return
         df_lc = pd.read_excel(matches[0], sheet_name=1)
-        if df_lc["Time offset"].isnull().any():
+        if df_lc["Time offset"].isna().any():
             if matches[0].exists():
                 matches[0].unlink()
             exclaim_print("WARNING!! The time offset of the LC file is incorrect, the LC file will not be processed.")
@@ -138,7 +138,9 @@ def lc_check(folder_path: Path) -> None:
         pass
 
 
-def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True, clean_temp_dir: bool = True) -> None:
+def run_yadg_dgpost(
+    d: str | Path, *, show_log: bool = False, manual_recipe: bool = True, clean_temp_dir: bool = True
+) -> None:
     """Run yadg and dgpost on the given data folder.
 
     Args:
@@ -151,8 +153,7 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
         None
 
     """
-    if not isinstance(d, Path):
-        d = Path(d)
+    d = Path(d)
 
     base = Path("Recipe") / "data_for_dgbowl" / d
     input_path = base / "data"
@@ -162,9 +163,6 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
     recipe_output_dir = output_dir / "recipe_for_dgbowl"
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    if not isinstance(manual_recipe, bool):
-        msg = "manual_recipe should be a boolean value. (True/False)"
-        raise ValueError(msg)
 
     yadg_recipe_dir.mkdir(parents=True, exist_ok=True)
     dgpost_recipe_dir.mkdir(parents=True, exist_ok=True)
@@ -197,7 +195,7 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
             msg = "Metadata file not found in the data folder."
             raise FileNotFoundError(msg)
         shutil.move(str(metadata_files[0]), output_dir / metadata_files[0].name)
-    except:  # noqa: E722, S110
+    except:
         pass
 
     files_to_transfer = []
@@ -268,7 +266,7 @@ def run_yadg_dgpost(d: Path, show_log: bool = False, manual_recipe: bool = True,
             shutil.rmtree(base)
 
 
-def auto_dgbowl(multi_processing: bool = True, **kwargs) -> None:
+def auto_dgbowl(*, multi_processing: bool = True, **kwargs) -> None:
     """Run yadg and dgpost on all the data folders in the data_for_dgbowl directory.
 
     Args:
