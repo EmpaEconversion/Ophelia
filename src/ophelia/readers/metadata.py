@@ -1,0 +1,121 @@
+"""Reads the experiment metadata the analysis needs into a dictionary."""
+
+import json
+import re
+import warnings
+from pathlib import Path
+
+import openpyxl
+from battinfoconverter_backend import convert_excel_to_jsonld
+
+DEFAULTS = {
+    "pH": 7.0,
+    "Reference electrode potential / V": 0.197,
+    "Carbon oxidation state": 4,
+    "Temperature / degC": 20.0,
+    "Catholyte volume / mL": 100.0,
+    "Inlet flow / mL/min": 22.5,
+    "Inlet CO2 fraction": 1.0,
+}
+
+
+def read(file: Path) -> dict[str, float]:
+    """Read a BattINFO xlsx or JSON-LD, or an old-style metadata xlsx, using defaults for missing values."""
+    if file.suffix == ".json":
+        found, source = _from_jsonld(json.loads(file.read_text(encoding="utf-8"))), "BattINFO"
+    elif _is_old_excel(file):
+        found, source = _from_old_excel(file), "old metadata xlsx"
+    else:
+        found, source = _from_jsonld(convert_excel_to_jsonld(file)), "BattINFO"
+
+    metadata: dict[str, float] = {}
+    for key, default in DEFAULTS.items():
+        value = found.get(key)
+        if value is None:
+            metadata[key] = default
+            warnings.warn(f"{key}: {default} (not found in metadata, using default value)", stacklevel=2)
+        else:
+            metadata[key] = value
+            print(f"{key}: {value} (from {source})")
+    return metadata
+
+
+def _from_jsonld(doc: dict) -> dict[str, float | None]:
+    catholyte = _find(doc, "Catholyte")
+    gas_compartment = _find(doc, "NegativeElectrodeGasCompartment")
+    gas = gas_compartment.get("hasActiveMaterial", {}) if gas_compartment else {}
+    co2 = next((c for c in _as_list(gas.get("hasConstituent")) if "CarbonDioxide" in _as_list(c.get("@type"))), None)
+    co = next((c for c in _as_list(gas.get("hasConstituent")) if "CarbonMonoxide" in _as_list(c.get("@type"))), None)
+    co2_percent = _property(co2, "VolumeFraction", "unit:PERCENT")
+    return {
+        "pH": _property(catholyte, "PH", "UnitOne"),
+        "Carbon oxidation state": 4 if co2 else 2 if co else None,
+        "Temperature / degC": _property(catholyte, "CelsiusTemperature", "DegreeCelsius"),
+        "Catholyte volume / mL": _property(catholyte, "Volume", "unit:MilliL"),
+        "Inlet flow / mL/min": _property(gas, "VolumeFlowRate", "unit:MilliL-PER-MIN"),
+        "Inlet CO2 fraction": co2_percent / 100 if co2_percent is not None else None,
+    }
+
+
+def _as_list(value: object) -> list:
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def _find(node: object, type_: str) -> dict | None:
+    """Depth-first search for the first object whose @type includes type_."""
+    if isinstance(node, dict):
+        if type_ in _as_list(node.get("@type")):
+            return node
+        children = node.values()
+    elif isinstance(node, list):
+        children = node
+    else:
+        return None
+    return next((found for child in children if (found := _find(child, type_)) is not None), None)
+
+
+def _property(node: dict | None, type_: str, unit: str) -> float | None:
+    """Return the value of node's measured property of type_, raising if its unit is not unit."""
+    if node is None:
+        return None
+    for prop in _as_list(node.get("hasMeasuredProperty")):
+        if type_ in _as_list(prop.get("@type")):
+            if prop.get("hasMeasurementUnit") != unit:
+                msg = f"{type_} is in {prop.get('hasMeasurementUnit')}, expected {unit}"
+                raise ValueError(msg)
+            return prop["hasNumericalPart"]["hasNumberValue"]
+    return None
+
+
+def _is_old_excel(file: Path) -> bool:
+    """Old metadata files have a 'Metadata' sheet whose header includes an 'OpenBis code' column."""
+    wb = openpyxl.load_workbook(file, read_only=True)
+    try:
+        if "Metadata" not in wb.sheetnames:
+            return False
+        return "OpenBis code" in next(wb["Metadata"].iter_rows(max_row=1, values_only=True), ())
+    finally:
+        wb.close()
+
+
+def _from_old_excel(file: Path) -> dict[str, float | None]:
+    rows = openpyxl.load_workbook(file, read_only=True)["Metadata"].iter_rows(values_only=True)
+    header = next(rows)
+    name_col, value_col = header.index("Metadata"), header.index("Value")
+    values = {str(row[name_col]).strip(): row[value_col] for row in rows if row[name_col] is not None}
+
+    reaction = {"Carbon dioxide reduction": 4, "Carbon monoxide reduction": 2}
+    gas = re.search(
+        r"CO2\s*,\s*([\d.]+)", str(values.get("Cathode gas mixture and concentration [chemical formula, mol fraction]"))
+    )
+    return {
+        "pH": values.get("Cathode compartment electrolyte pH - SET"),
+        "Reference electrode potential / V": values.get("Reference electrode voltage shift"),
+        "Carbon oxidation state": reaction.get(values.get("Cathode reaction")),
+        "Temperature / degC": values.get("Temperature SET"),
+        "Catholyte volume / mL": values.get("Cathode compartment electrolyte volume"),
+        "Inlet flow / mL/min": values.get("Cathode gas flow - SET"),
+        "Inlet CO2 fraction": float(gas.group(1)) if gas else None,
+    }
