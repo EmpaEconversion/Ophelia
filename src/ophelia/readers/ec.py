@@ -2,12 +2,13 @@
 
 from pathlib import Path
 
+import numpy as np
 import polars as pl
 import xarray
 from yadg.extractors import extract
 
 
-def read(files: list[Path], tz:str="Europe/Zurich") -> pl.DataFrame:
+def read(files: list[Path], tz: str = "Europe/Zurich") -> pl.DataFrame:
     """Read and combine electrochemical data."""
     dfs = [_dt_to_df(extract("eclab.mpr", file, timezone=tz)) for file in files]
     dfs = [df for df in dfs if not df.is_empty()]
@@ -32,3 +33,23 @@ def _dt_to_df(dt: xarray.DataTree) -> pl.DataFrame:
             "Imaginary Impedance / ohm": -ds["-Im(Z)"].to_numpy(),
         }
     return pl.DataFrame(data)
+
+def _get_resistances(df: pl.DataFrame) -> pl.DataFrame:
+    """Return the start time and high-frequency resistance of each EIS spectrum."""
+    eis = df.filter(pl.col("Frequency / Hz").is_not_null()).with_columns(
+        (pl.col("Frequency / Hz").diff().fill_null(0) > 0).cum_sum().alias("EIS Index")
+    )
+    rows = [
+        (g["Unix Time / s"][0], _intercept(g["Real Impedance / ohm"].to_numpy(), g["Imaginary Impedance / ohm"].to_numpy()))
+        for _, g in eis.group_by("EIS Index", maintain_order=True)
+    ]
+    return pl.DataFrame(rows, schema=["Unix Time / s", "Resistance / ohm"], orient="row")
+
+
+def _intercept(re: np.ndarray, im: np.ndarray) -> float:
+    """Re(Z) where Im(Z) first changes sign from high to low frequency, else at the smallest |Im(Z)|."""
+    crossings = np.flatnonzero(np.sign(im) != np.sign(im[0]))
+    if crossings.size == 0:
+        return float(re[0])
+    i = crossings[0]
+    return float(re[i - 1] - im[i - 1] * (re[i] - re[i - 1]) / (im[i] - im[i - 1]))
