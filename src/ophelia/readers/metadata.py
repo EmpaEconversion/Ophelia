@@ -19,9 +19,11 @@ DEFAULTS = {
 }
 
 
-def read(file: Path) -> dict[str, float]:
+def read(file: Path | None) -> dict[str, float]:
     """Read a BattINFO xlsx or JSON-LD, or an old-style metadata xlsx, using defaults for missing values."""
-    if file.suffix == ".json":
+    if file is None:
+        found = {}
+    elif file.suffix == ".json":
         found, source = _from_jsonld(json.loads(file.read_text(encoding="utf-8"))), "BattINFO"
     elif _is_old_excel(file):
         found, source = _from_old_excel(file), "old metadata xlsx"
