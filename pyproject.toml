@@ -5,6 +5,7 @@ description = "Data pipeline for eCO2R experiments at Empa"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
 dependencies = [
+    "battinfoconverter-backend>=3.4.1",
     "dgbowl-schemas==127",
     "dgpost==2.4",
     "ipykernel>=7.4.0",
@@ -44,6 +45,12 @@ lint.ignore = [
     "COM812",
     "CPY001",
     "T201",
+    "FIX002",
+    "BLE001",
+    "E722",
+    "SIM105",
+    "S110",
+    "DTZ007",
 ]
 fix = true
 
