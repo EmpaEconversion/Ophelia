@@ -69,3 +69,11 @@ def _intercept(re: np.ndarray, im: np.ndarray) -> float:
         return float(re[0])
     i = crossings[0]
     return float(re[i - 1] - im[i - 1] * (re[i] - re[i - 1]) / (im[i] - im[i - 1]))
+
+
+def calc_charge(df: pl.DataFrame) -> pl.DataFrame:
+    """Calculate Q, ignoring EIS."""
+    dt = df["Unix Time / s"].diff().fill_null(0)
+    if "Frequency / Hz" in df:
+        dq = pl.when(pl.col("Frequency / Hz") == 0).then((df["Current / A"] * dt) / 3600).otherwise(0)
+    return df.with_columns(dq.cum_sum().alias("Charge / Ah"))
