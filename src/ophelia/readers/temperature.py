@@ -4,7 +4,21 @@ from pathlib import Path
 
 import polars as pl
 
+from ophelia._files import reactor_column
+
 
 def read(file: Path) -> pl.DataFrame:
     """Read temperature data. Already has UTS."""
-    return pl.read_csv(file).rename({"":"Unix Time / s"})
+    return pl.read_csv(file).rename({"": "Unix Time / s"})
+
+
+def select_reactor(df: pl.DataFrame | None, reactor: int | None) -> pl.DataFrame | None:
+    """Select a reactor from the DataFrame."""
+    if df is None:
+        return None
+    column = reactor_column(df.columns, r"Unit (\d+) Last \(C\)", reactor)
+    return df.select(
+        pl.col("Unix Time / s"),
+        pl.col(column).alias("Temperature / degC"),
+        pl.col("RT-external Last (C)").alias("Ambient Temperature / degC"),
+    )

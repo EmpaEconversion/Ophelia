@@ -6,6 +6,8 @@ from zoneinfo import ZoneInfo
 
 import polars as pl
 
+from ophelia._files import reactor_column
+
 
 def read(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
     """Get pressure readings with time converted to unix time.
@@ -35,4 +37,17 @@ def read(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
     # Read dataframe, convert time to UTS
     separator = "," if file.suffix.lower() == ".csv" else "\t"
     df = pl.read_csv(file, separator=separator)
-    return df.with_columns((pl.col("Time [s]") + start_uts).alias("uts"))
+    return df.with_columns((pl.col("Time [s]") + start_uts).alias("Unix Time / s"))
+
+
+def select_reactor(df: pl.DataFrame | None, reactor: int | None) -> pl.DataFrame | None:
+    """Get Unix time and pressure readings for one reactor."""
+    if df is None:
+        return None
+    gas_column = reactor_column(df.columns, r"U(\d+)Gas\(Read\)\[mbar\]", reactor)
+    liquid_column = reactor_column(df.columns, r"U(\d+)Liquid\(Read\)\[mbar\]", reactor)
+    return df.select(
+        pl.col("Unix Time / s"),
+        pl.col(gas_column).alias("Gas Pressure / mBar"),
+        pl.col(liquid_column).alias("Liquid Pressure / mBar"),
+    )
