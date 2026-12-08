@@ -19,19 +19,21 @@ def molar_rates(df_gc: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
     # TODO: What about CO?
     inlet = dict_metadata["Inlet flow / mL/min"] / 60 / MOLAR_VOLUME * dict_metadata["Inlet CO2 fraction"]
     return df_gc.with_columns(
-        [(pl.col(f"Outlet Mole Fraction {s} / 1") * flow).alias(f"Outlet Molar Flow {s} / 1") for s in species]
+        [(pl.col(f"Outlet Mole Fraction {s} / 1") * flow).alias(f"Outlet Molar Flow {s} / mol/s") for s in species]
         + [pl.lit(inlet).alias("Inlet CO2 / mol/s")]
     )
 
 
-def faradaic_efficiency(df_gc: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
+def faradaic_efficiency(
+    df_gc: pl.DataFrame, dict_metadata: dict, rate: str = "Outlet Molar Flow {} / mol/s", current: str = "Current / A"
+) -> pl.DataFrame:
     """Add the Faradaic Efficiency."""
-    species = [c.removesuffix(" / %") for c in df_gc.columns if c.endswith(" / %")]
+    species = [s for s in COMPOSITION if rate.format(s) in df_gc.columns]
 
     def _fe(s: str) -> pl.Expr:
         chem = COMPOSITION[s]
         n_electrons = dict_metadata["Carbon oxidation state"] * chem["C"] + chem["H"] - 2 * chem["O"]
-        return df_gc[f"{s} / mol/s"] * n_electrons * F / -df_gc["Current / A"]
+        return pl.col(f"Outlet Molar Flow {s} / mol/s") * n_electrons * F / -pl.col(current)
 
     return df_gc.with_columns(_fe(s).alias(f"Faradaic Efficiency {s} / 1") for s in species)
 
