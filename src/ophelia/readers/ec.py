@@ -9,6 +9,9 @@ import polars as pl
 import xarray
 from yadg.extractors import extract
 
+# yadg unit conversion
+CHARGE_TO_COULOMB = {"C": 1.0, "mA·h": 3.6}
+
 
 def read(files: list[Path], tz: str = "Europe/Zurich") -> pl.DataFrame:
     """Read and combine electrochemical data."""
@@ -25,9 +28,10 @@ def _dt_to_df(dt: xarray.DataTree) -> pl.DataFrame:
     potential = "Ewe" if "Ewe" in ds else "<Ewe>"
     # TODO: just says MB for ModuloBatt. Is there a beter column in mpr?
     technique = json.loads(dt.attrs["original_metadata"])["settings"]["technique"]
+    current_ampere = ds[current].to_numpy() * 1e-3
     data = {
         "Unix Time / s": ds["uts"].to_numpy(),
-        "Current / A": ds[current].to_numpy() * 1e-3,
+        "Current / A": current_ampere,
         "Voltage / V": ds[potential].to_numpy(),
         "Step Type": technique,
     }
@@ -46,6 +50,12 @@ def _dt_to_df(dt: xarray.DataTree) -> pl.DataFrame:
                 "Real Impedance / ohm": z * np.cos(phase),
                 "Imaginary Impedance / ohm": z * np.sin(phase),
             }
+    if "(Q-Qo)" in ds:
+        q = ds["(Q-Qo)"].to_numpy() * CHARGE_TO_COULOMB[ds["(Q-Qo)"].attrs["units"]]
+        dq = np.diff(q, prepend=0.0)
+    else:
+        dq = current_ampere * np.diff(ds["uts"].to_numpy(), prepend=ds["uts"].to_numpy()[0])
+    data["dQ / C"] = dq
     return pl.DataFrame(data)
 
 
@@ -78,9 +88,9 @@ def _intercept(re: np.ndarray, im: np.ndarray) -> float:
 
 def calc_charge(df: pl.DataFrame) -> pl.DataFrame:
     """Calculate Q, ignoring EIS."""
-    # TODO: dt / dq is wrong between files - it OCVs between. Need to pass Ns or similar forward.
-    dt = pl.col("Unix Time / s").diff().fill_null(0)
-    dq = pl.col("Current / A") * dt
-    if "Frequency / Hz" in df:
-        dq = pl.when(pl.col("Frequency / Hz") > 0).then(0).otherwise(dq)
-    return df.with_columns(dq.cum_sum().alias("Charge / C"))
+    dq = (
+        pl.when(pl.col("Frequency / Hz").fill_null(0) > 0).then(0).otherwise(pl.col("dQ / C"))
+        if "Frequency / Hz" in df
+        else pl.col("dQ / C")
+    )
+    return df.with_columns(dq.cum_sum().alias("Charge / C")).drop("dQ / C")
