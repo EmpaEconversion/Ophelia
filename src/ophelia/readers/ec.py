@@ -1,5 +1,6 @@
 """Reads electrochemical data into a dataframe."""
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -21,10 +22,12 @@ def _dt_to_df(dt: xarray.DataTree) -> pl.DataFrame:
     ds = dt.dataset
     current = "I" if "I" in ds else "<I>"
     potential = "Ewe" if "Ewe" in ds else "<Ewe>"
+    technique = ds["technique"].to_numpy() if "technique" in ds else json.loads(dt.attrs["original_metadata"])["settings"]["technique"]
     data = {
         "Unix Time / s": ds["uts"].to_numpy(),
         "Current / A": ds[current].to_numpy() * 1e-3,
         "Voltage / V": ds[potential].to_numpy(),
+        "Step Type": technique,
     }
     if "freq" in ds:
         data |= {
