@@ -11,7 +11,7 @@ from ophelia.combine import cut_gc_times, interpolate_on_time
 from ophelia.readers import ec, flow, gc, lc, metadata, pressure, temperature
 
 
-def analyse(folder: Path) -> dict[str, pl.DataFrame]:
+def analyse(folder: Path, output_folder: Path = Path("./output")) -> dict[str, pl.DataFrame]:
     """Analyse a folder."""
     # Read shared files
     path_gc = find_one(folder, "*-GC.zip")
@@ -50,6 +50,7 @@ def analyse(folder: Path) -> dict[str, pl.DataFrame]:
             df_temperature=df_temperature_single,
             df_lc=df_lc,
             dict_metadata=dict_metadata,
+            output_path=output_folder / f"U{reactor}" if reactor else output_folder,
         )
         results[f"GC{reactor or 0}"] = res_gc
         if res_lc is not None:
@@ -81,6 +82,7 @@ def analyse_reactor(
     df_temperature: pl.DataFrame | None,
     df_lc: pl.DataFrame | None,
     dict_metadata: dict,
+    output_path: Path | None = None,
 ) -> tuple[pl.DataFrame, pl.DataFrame | None]:
     """Analyse data for a single reactor."""
     # Remove the flow near GC injections
@@ -125,6 +127,10 @@ def analyse_reactor(
         )
         df_lc = calculate.corrected_erhe(df_lc, dict_metadata)
 
-    # TODO: Write outputs
+    if output_path:
+        df_ec.write_parquet(output_path / "ec.cdf.parquet")
+        df_gc.write_parquet(output_path / "gc.cdf.parquet")
+        if df_lc is not None:
+            df_gc.write_parquet(output_path / "lc.cdf.parquet")
 
     return df_gc, df_lc
