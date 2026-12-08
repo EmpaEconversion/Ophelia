@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from warnings import warn
 
 import numpy as np
 import polars as pl
@@ -22,7 +23,8 @@ def _dt_to_df(dt: xarray.DataTree) -> pl.DataFrame:
     ds = dt.dataset
     current = "I" if "I" in ds else "<I>"
     potential = "Ewe" if "Ewe" in ds else "<Ewe>"
-    technique = ds["technique"].to_numpy() if "technique" in ds else json.loads(dt.attrs["original_metadata"])["settings"]["technique"]
+    # TODO: just says MB for ModuloBatt. Is there a beter column in mpr?
+    technique = json.loads(dt.attrs["original_metadata"])["settings"]["technique"]
     data = {
         "Unix Time / s": ds["uts"].to_numpy(),
         "Current / A": ds[current].to_numpy() * 1e-3,
@@ -30,7 +32,7 @@ def _dt_to_df(dt: xarray.DataTree) -> pl.DataFrame:
         "Step Type": technique,
     }
     if "freq" in ds:
-        if "Real Impedance / ohm" in ds:
+        if "Re(Z)" in ds:
             data |= {
                 "Frequency / Hz": ds["freq"].to_numpy(),
                 "Real Impedance / ohm": ds["Re(Z)"].to_numpy(),
@@ -41,14 +43,17 @@ def _dt_to_df(dt: xarray.DataTree) -> pl.DataFrame:
             phase = np.deg2rad(ds["Phase(Z)"].to_numpy())
             data |= {
                 "Frequency / Hz": ds["freq"].to_numpy(),
-                "Real Impedance / ohm":  z * np.cos(phase),
+                "Real Impedance / ohm": z * np.cos(phase),
                 "Imaginary Impedance / ohm": z * np.sin(phase),
             }
     return pl.DataFrame(data)
 
 
-def get_eis_resistances(df: pl.DataFrame) -> pl.DataFrame:
+def get_eis_resistances(df: pl.DataFrame) -> pl.DataFrame | None:
     """Return the start time and high-frequency resistance of each EIS spectrum."""
+    if "Frequency / Hz" not in df:
+        warn("No EIS found, so resistance is not included.", stacklevel=2)
+        return None
     eis = df.filter(pl.col("Frequency / Hz") > 0).with_columns(
         (pl.col("Frequency / Hz").diff().fill_null(0) > 0).cum_sum().alias("EIS Index")
     )
@@ -63,7 +68,7 @@ def get_eis_resistances(df: pl.DataFrame) -> pl.DataFrame:
 
 
 def _intercept(re: np.ndarray, im: np.ndarray) -> float:
-    """Re(Z) where Im(Z) first changes sign from high to low frequency, else at the smallest |Im(Z)|."""
+    """Re(Z) where Im(Z) first changes sign from high to low frequency, else at the highest frequency."""
     crossings = np.flatnonzero(np.sign(im) != np.sign(im[0]))
     if crossings.size == 0:
         return float(re[0])
@@ -73,7 +78,9 @@ def _intercept(re: np.ndarray, im: np.ndarray) -> float:
 
 def calc_charge(df: pl.DataFrame) -> pl.DataFrame:
     """Calculate Q, ignoring EIS."""
-    dt = df["Unix Time / s"].diff().fill_null(0)
+    # TODO: dt / dq is wrong between files - it OCVs between. Need to pass Ns or similar forward.
+    dt = pl.col("Unix Time / s").diff().fill_null(0)
+    dq = pl.col("Current / A") * dt
     if "Frequency / Hz" in df:
-        dq = pl.when(pl.col("Frequency / Hz") == 0).then((df["Current / A"] * dt) / 3600).otherwise(0)
-    return df.with_columns(dq.cum_sum().alias("Charge / Ah"))
+        dq = pl.when(pl.col("Frequency / Hz") > 0).then(0).otherwise(dq)
+    return df.with_columns(dq.cum_sum().alias("Charge / C"))
