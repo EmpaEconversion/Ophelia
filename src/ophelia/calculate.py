@@ -57,11 +57,9 @@ def corrected_erhe(df_gc: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
     """Add resistance corrected E vs RHE."""
     t_kelvin = pl.col("Temperature / degC") + 273.15
     eref = dict_metadata["Reference electrode potential / V"]
-    return df_gc.with_columns(
-        (
-            pl.col("Voltage / V")
-            + eref
-            + (np.log(10) * R_GAS * t_kelvin / F) * dict_metadata["pH"]
-            - pl.col("Current / A") * pl.col("Resistance / ohm")
-        ).alias("Potential vs RHE / V")
-    )
+    potential = pl.col("Voltage / V") + eref + (np.log(10) * R_GAS * t_kelvin / F) * dict_metadata["pH"]
+    if "Resistance / ohm" in df_gc.columns:
+        potential = potential - pl.col("Current / A") * pl.col("Resistance / ohm")
+    else:
+        warn("No EIS resistance, Potential vs RHE is not iR corrected", stacklevel=2)
+    return df_gc.with_columns(potential.alias("Potential vs RHE / V"))
