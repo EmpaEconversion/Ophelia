@@ -46,13 +46,17 @@ def _dt_to_df(dt: xarray.DataTree) -> pl.DataFrame:
             }
     return pl.DataFrame(data)
 
-def _get_resistances(df: pl.DataFrame) -> pl.DataFrame:
+
+def get_eis_resistances(df: pl.DataFrame) -> pl.DataFrame:
     """Return the start time and high-frequency resistance of each EIS spectrum."""
-    eis = df.filter(pl.col("Frequency / Hz").is_not_null()).with_columns(
+    eis = df.filter(pl.col("Frequency / Hz") > 0).with_columns(
         (pl.col("Frequency / Hz").diff().fill_null(0) > 0).cum_sum().alias("EIS Index")
     )
     rows = [
-        (g["Unix Time / s"][0], _intercept(g["Real Impedance / ohm"].to_numpy(), g["Imaginary Impedance / ohm"].to_numpy()))
+        (
+            g["Unix Time / s"][0],
+            _intercept(g["Real Impedance / ohm"].to_numpy(), g["Imaginary Impedance / ohm"].to_numpy()),
+        )
         for _, g in eis.group_by("EIS Index", maintain_order=True)
     ]
     return pl.DataFrame(rows, schema=["Unix Time / s", "Resistance / ohm"], orient="row")
