@@ -48,3 +48,17 @@ def corrected_erhe(df_gc: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
     else:
         warn("No EIS resistance, Potential vs RHE is not iR corrected", stacklevel=2)
     return df_gc.with_columns(potential.alias("Potential vs RHE / V"))
+
+
+def lc_rates(df_lc: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
+    """Add the average current and production rate."""
+    species = [s for s in COMPOSITION if f"Concentration {s} / mmol/L" in df_lc.columns]
+    dt = pl.col("Unix Time / s").diff()
+    volume_ml = dict_metadata["Catholyte volume / mL"]
+    return df_lc.with_columns(
+        [(pl.col("Charge / C").diff() / dt).alias("Average Current / A")]
+        + [
+            (pl.col(f"Concentration {s} / mmol/L").diff() * volume_ml * 1e-6 / dt).alias(f"Production Rate {s} / mol/s")
+            for s in species
+        ]
+    )
