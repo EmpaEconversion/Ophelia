@@ -30,11 +30,20 @@ def _dt_to_df(dt: xarray.DataTree) -> pl.DataFrame:
         "Step Type": technique,
     }
     if "freq" in ds:
-        data |= {
-            "Frequency / Hz": ds["freq"].to_numpy(),
-            "Real Impedance / ohm": ds["Re(Z)"].to_numpy(),
-            "Imaginary Impedance / ohm": -ds["-Im(Z)"].to_numpy(),
-        }
+        if "Real Impedance / ohm" in ds:
+            data |= {
+                "Frequency / Hz": ds["freq"].to_numpy(),
+                "Real Impedance / ohm": ds["Re(Z)"].to_numpy(),
+                "Imaginary Impedance / ohm": -ds["-Im(Z)"].to_numpy(),
+            }
+        else:
+            z = ds["|Z|"].to_numpy()
+            phase = np.deg2rad(ds["Phase(Z)"].to_numpy())
+            data |= {
+                "Frequency / Hz": ds["freq"].to_numpy(),
+                "Real Impedance / ohm":  z * np.cos(phase),
+                "Imaginary Impedance / ohm": z * np.sin(phase),
+            }
     return pl.DataFrame(data)
 
 def _get_resistances(df: pl.DataFrame) -> pl.DataFrame:
