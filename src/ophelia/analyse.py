@@ -1,0 +1,130 @@
+"""The Ophelia analysis pipeline."""
+
+import re
+from pathlib import Path
+
+import polars as pl
+
+from ophelia import calculate
+from ophelia._files import find_one, find_one_optional, visible_glob
+from ophelia.combine import cut_gc_times, interpolate_on_time
+from ophelia.readers import ec, flow, gc, lc, metadata, pressure, temperature
+
+
+def analyse(folder: Path) -> dict[str, pl.DataFrame]:
+    """Analyse a folder."""
+    # Read shared files
+    path_gc = find_one(folder, "*-GC.zip")
+    path_flow = find_one(folder, "*flow.csv")
+    path_pressure = find_one_optional(folder, "*-pressure.csv", "*-pressure.txt")
+    path_temperature = find_one_optional(folder, "*-temperature.csv")
+
+    df_gc = gc.read(path_gc)
+    df_flow = flow.read(path_flow)
+    df_pressure = pressure.read(path_pressure) if path_pressure else None
+    df_temperature = temperature.read(path_temperature) if path_temperature else None
+
+    # Analyse each reactor
+    gc_cycle = _gc_reactors(path_gc)
+    results = {}
+    for reactor, reactor_folder in _reactor_folders(folder, gc_cycle):
+        # Get reactor-specific data
+        paths_ec = sorted(visible_glob(reactor_folder, "*.mpr"))
+        path_lc = find_one_optional(reactor_folder, "*LC-data.xlsx")
+        path_metadata = find_one_optional(reactor_folder, "CatINFO*.xlsx", "*metadata.xlsx")
+
+        df_ec = ec.read(paths_ec)
+        df_lc = lc.read(path_lc) if path_lc else None
+        dict_metadata = metadata.read(path_metadata)
+
+        # Get reactor-specific columns from shared files
+        df_pressure_single = pressure.select_reactor(df_pressure, reactor)
+        df_temperature_single = temperature.select_reactor(df_temperature, reactor)
+
+        # Run the analysis for one reactor
+        res_gc, res_lc = analyse_reactor(
+            df_ec=df_ec,
+            df_gc=df_gc if reactor is None else df_gc[gc_cycle.index(reactor) :: len(gc_cycle)],
+            df_flow=df_flow,
+            df_pressure=df_pressure_single,
+            df_temperature=df_temperature_single,
+            df_lc=df_lc,
+            dict_metadata=dict_metadata,
+        )
+        results[f"GC{reactor or 0}"] = res_gc
+        if res_lc is not None:
+            results[f"LC{reactor or 0}"] = res_lc
+    return results
+
+
+def _gc_reactors(gc_file: Path) -> list[int]:
+    """Reactor numbers in a multiplexed GC filename, e.g. collection-U1-U2-GC.zip -> [1, 2]; [] if single."""
+    return [int(n) for n in re.findall(r"-U(\d+)(?=-)", gc_file.name)]
+
+
+def _reactor_folders(folder: Path, cycle: list[int]) -> list[tuple[int | None, Path]]:
+    """Return (reactor, folder) pairs to analyse; one pair for the root folder if there are no U<n> folders."""
+    present = [r for r in cycle if (folder / f"U{r}").is_dir()]
+    if not present:
+        if len(cycle) > 1:
+            msg = f"GC file lists reactors {cycle} but {folder} has no U<n> folders"
+            raise FileNotFoundError(msg)
+        return [(cycle[0] if cycle else None, folder)]
+    return [(r, folder / f"U{r}") for r in present]
+
+
+def analyse_reactor(
+    df_ec: pl.DataFrame,
+    df_gc: pl.DataFrame,
+    df_flow: pl.DataFrame,
+    df_pressure: pl.DataFrame | None,
+    df_temperature: pl.DataFrame | None,
+    df_lc: pl.DataFrame | None,
+    dict_metadata: dict,
+) -> tuple[pl.DataFrame, pl.DataFrame | None]:
+    """Analyse data for a single reactor."""
+    # Remove the flow near GC injections
+    # TODO: why did DryCal and Custom logger do this differently? Using Custom Logger values at the moment.
+    df_flow = cut_gc_times(df_gc, df_flow, keep=(120, 270))
+
+    # EIS resistances
+    df_eis = ec.get_eis_resistances(df_ec)
+    df_ec = ec.calc_charge(df_ec)
+
+    # Interpolate everything onto GC times
+    df_gc = interpolate_on_time(
+        df_gc,
+        df_ec.drop("Frequency / Hz", "Real Impedance / ohm", "Imaginary Impedance / ohm", strict=False),
+        df_eis,
+        df_flow,
+        df_pressure,
+        df_temperature,
+    )
+
+    # Calculate new quantities
+    df_gc = calculate.molar_rates(df_gc, dict_metadata)
+    df_gc = calculate.faradaic_efficiency(df_gc, dict_metadata)
+    df_gc = calculate.corrected_erhe(df_gc, dict_metadata)
+
+    # If LC exists, do similar thing
+    if df_lc is not None:
+        # Interpolate everything onto LC times
+        df_lc = interpolate_on_time(
+            df_lc,
+            df_ec.drop("Frequency / Hz", "Real Impedance / ohm", "Imaginary Impedance / ohm", strict=False),
+            df_eis,
+            df_flow,
+            df_pressure,
+            df_temperature,
+        )
+
+        # Calculate new quantities
+        df_lc = calculate.lc_rates(df_lc, dict_metadata)
+        df_lc = calculate.faradaic_efficiency(
+            df_lc, dict_metadata, rate="Production Rate {} / mol/s", current="Average Current / A"
+        )
+        df_lc = calculate.corrected_erhe(df_lc, dict_metadata)
+
+    # TODO: Write outputs
+
+    return df_gc, df_lc
