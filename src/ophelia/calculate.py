@@ -41,7 +41,7 @@ def faradaic_efficiency(
     def _fe(s: str) -> pl.Expr:
         chem = COMPOSITION[s]
         n_electrons = dict_metadata["Carbon oxidation state"] * chem["C"] + chem["H"] - 2 * chem["O"]
-        return pl.col(f"Outlet Molar Flow {s} / mol/s") * n_electrons * F / -pl.col(current)
+        return pl.col(rate.format(s)) * n_electrons * F / -pl.col(current)
 
     return df_gc.with_columns(_fe(s).alias(f"Faradaic Efficiency {s} / 1") for s in species)
 
