@@ -10,11 +10,12 @@ import polars as pl
 from ophelia import calculate
 from ophelia._files import find_one, find_one_optional, visible_glob
 from ophelia.combine import cut_gc_times, interpolate_on_time
+from ophelia.data import CellData
 from ophelia.output import write_xlsx
 from ophelia.readers import ec, flow, gc, lc, metadata, pressure, temperature
 
 
-def analyse(folder: Path, output_folder: Path = Path("./output")) -> dict[str, pl.DataFrame]:
+def analyse(folder: Path, output_folder: Path = Path("./output")) -> dict[int, CellData]:
     """Analyse a folder."""
     # Find shared files
     path_gc = find_one(folder, "*-GC.zip")
@@ -48,13 +49,14 @@ def analyse(folder: Path, output_folder: Path = Path("./output")) -> dict[str, p
         df_ec = ec.read(paths_ec)
         df_lc = lc.read(path_lc) if path_lc else None
         meta = metadata.read(path_metadata)
+        name = meta.name or (folder.name if reactor is None else f"{folder.name}-U{reactor}")
 
         # Get reactor-specific columns from shared dataframes
         df_pressure_single = pressure.select_reactor(df_pressure, reactor)
         df_temperature_single = temperature.select_reactor(df_temperature, reactor)
 
         # Run the analysis for one reactor
-        res_gc, res_lc = analyse_reactor(
+        data = analyse_reactor(
             df_ec=df_ec,
             df_gc=df_gc if reactor is None else df_gc[gc_cycle.index(reactor) :: len(gc_cycle)],
             df_flow=df_flow,
@@ -63,10 +65,10 @@ def analyse(folder: Path, output_folder: Path = Path("./output")) -> dict[str, p
             df_lc=df_lc,
             meta=meta,
             output_path=output_folder / f"U{reactor}" if reactor else output_folder,
+            reactor=reactor,
+            name=name,
         )
-        results[f"GC{reactor or 0}"] = res_gc
-        if res_lc is not None:
-            results[f"LC{reactor or 0}"] = res_lc
+        results[reactor or 0] = data
     return results
 
 
@@ -95,21 +97,23 @@ def analyse_reactor(
     df_lc: pl.DataFrame | None,
     meta: metadata.Metadata,
     output_path: Path | None = None,
-) -> tuple[pl.DataFrame, pl.DataFrame | None]:
+    reactor: int | None = None,
+    name: str | None = None,
+) -> CellData:
     """Analyse data for a single reactor."""
     # Remove the flow near GC injections
     # TODO: why did DryCal and Custom logger do this differently? Using Custom Logger values at the moment.
     df_flow = cut_gc_times(df_gc, df_flow, keep=(120, 270))
 
     # EIS resistances
-    df_eis = ec.get_eis_resistances(df_ec)
+    df_resistance = ec.get_eis_resistances(df_ec)
     df_ec = ec.calc_charge(df_ec)
 
     # Interpolate everything onto GC times
     df_gc = interpolate_on_time(
         df_gc,
         df_ec.drop("Frequency / Hz", "Real Impedance / ohm", "Imaginary Impedance / ohm", strict=False),
-        df_eis,
+        df_resistance,
         df_flow,
         df_pressure,
         df_temperature,
@@ -128,7 +132,7 @@ def analyse_reactor(
         df_lc = interpolate_on_time(
             df_lc,
             df_ec.drop("Frequency / Hz", "Real Impedance / ohm", "Imaginary Impedance / ohm", strict=False),
-            df_eis,
+            df_resistance,
             df_flow,
             df_pressure,
             df_temperature,
@@ -154,7 +158,18 @@ def analyse_reactor(
             write_xlsx(df_lc, output_path / "LCdata.xlsx", meta)
         if meta.jsonld:
             file = output_path / "CatINFO_metadata.json"
-            with file.open("w") as f:
-                json.dump(meta.jsonld, f, indent=4, encoding="utf-8")
+            with file.open("w", encoding="utf-8") as f:
+                json.dump(meta.jsonld, f, indent=4)
 
-    return df_gc, df_lc
+    return CellData(
+        name=name or meta.name or "unknown",
+        reactor=reactor,
+        meta=meta,
+        ec=df_ec,
+        gc=df_gc,
+        flow=df_flow,
+        lc=df_lc,
+        resistance=df_resistance,
+        pressure=df_pressure,
+        temperature=df_temperature,
+    )

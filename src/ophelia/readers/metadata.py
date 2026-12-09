@@ -23,6 +23,7 @@ DEFAULTS = {
 class Metadata(NamedTuple):
     """Wrapper for metadata."""
 
+    name: str | None
     values: dict[str, float]
     sources: dict[str, str]
     jsonld: dict | None
@@ -59,20 +60,24 @@ def read(file: Path | None) -> Metadata:
             sources[key] = source
             print(f"{key}: {value} (from {source})")
     return Metadata(
+        name=found.get("Name"),
         values=values,
         sources=sources,
         jsonld=jsonld,
     )
 
 
-def _from_jsonld(doc: dict) -> dict[str, float | None]:
+def _from_jsonld(doc: dict) -> dict[str, str | float | None]:
     catholyte = _find(doc, "Catholyte")
     gas_compartment = _find(doc, "NegativeElectrodeGasCompartment")
     gas = gas_compartment.get("hasActiveMaterial", {}) if gas_compartment else {}
     co2 = next((c for c in _as_list(gas.get("hasConstituent")) if "CarbonDioxide" in _as_list(c.get("@type"))), None)
     co = next((c for c in _as_list(gas.get("hasConstituent")) if "CarbonMonoxide" in _as_list(c.get("@type"))), None)
     co2_percent = _property(co2, "VolumeFraction", "unit:PERCENT")
+    cell = _find(doc, "ElectrolyticCell")
+    name = cell.get("schema:name") if cell else None
     return {
+        "Name": name,
         "pH": _property(catholyte, "PH", "UnitOne"),
         "Carbon oxidation state": 4 if co2 else 2 if co else None,
         "Temperature / degC": _property(catholyte, "CelsiusTemperature", "DegreeCelsius"),
@@ -125,7 +130,7 @@ def _is_old_excel(file: Path) -> bool:
         wb.close()
 
 
-def _from_old_excel(file: Path) -> dict[str, float | None]:
+def _from_old_excel(file: Path) -> dict[str, str | float | None]:
     rows = openpyxl.load_workbook(file, read_only=True)["Metadata"].iter_rows(values_only=True)
     header = next(rows)
     name_col, value_col = header.index("Metadata"), header.index("Value")
@@ -136,6 +141,7 @@ def _from_old_excel(file: Path) -> dict[str, float | None]:
         r"CO2\s*,\s*([\d.]+)", str(values.get("Cathode gas mixture and concentration [chemical formula, mol fraction]"))
     )
     return {
+        "Name": values.get("Experiment name"),
         "pH": values.get("Cathode compartment electrolyte pH - SET"),
         "Reference electrode potential / V": values.get("Reference electrode voltage shift"),
         "Carbon oxidation state": reaction.get(values.get("Cathode reaction")),
