@@ -116,7 +116,8 @@ def analyse_reactor(
 
     # Calculate new quantities
     df_gc = calculate.ensure_temperature(df_gc, dict_metadata)
-    df_gc = calculate.molar_rates(df_gc, dict_metadata)
+    df_gc = calculate.inlet_rate(df_gc, dict_metadata)
+    df_gc = calculate.molar_rates(df_gc)
     df_gc = calculate.faradaic_efficiency(df_gc, dict_metadata)
     df_gc = calculate.corrected_erhe(df_gc, dict_metadata)
 
@@ -134,6 +135,7 @@ def analyse_reactor(
 
         # Calculate new quantities
         df_lc = calculate.ensure_temperature(df_lc, dict_metadata)
+        df_lc = calculate.inlet_rate(df_lc, dict_metadata)
         df_lc = calculate.lc_rates(df_lc, dict_metadata)
         df_lc = calculate.faradaic_efficiency(
             df_lc, dict_metadata, rate="Production Rate {} / mol/s", current="Average Current / A"

@@ -15,20 +15,23 @@ MOLAR_VOLUME = 22413.97  # mL/mol at 0 degC, 1 atm
 def ensure_temperature(df: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
     """Add fixed temperature column from metadata, if measurement isn't available."""
     if "Temperature / degC" not in df.columns:
-        return df.with_columns(
-            pl.lit(dict_metadata["Temperature / degC"]).alias("Temperature / degC")
-        )
+        return df.with_columns(pl.lit(dict_metadata["Temperature / degC"]).alias("Temperature / degC"))
     return df
 
-def molar_rates(df_gc: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
+
+def inlet_rate(df: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
+    """Add the constant inlet CO2 molar flow from the metadata inlet flow and CO2 fraction."""
+    rate = dict_metadata["Inlet flow / mL/min"] / 60 / MOLAR_VOLUME * dict_metadata["Inlet CO2 fraction"]
+    return df.with_columns(pl.lit(rate).alias("Inlet CO2 / mol/s"))
+
+
+def molar_rates(df_gc: pl.DataFrame) -> pl.DataFrame:
     """Add the outlet molar rate of each GC species from its fraction and the outlet flow."""
     species = [s for s in COMPOSITION if f"Outlet Mole Fraction {s} / 1" in df_gc.columns]
     flow = pl.col("Outlet Flow Rate / smL/min") / 60 / MOLAR_VOLUME  # mol/s total
     # TODO: What about CO?
-    inlet = dict_metadata["Inlet flow / mL/min"] / 60 / MOLAR_VOLUME * dict_metadata["Inlet CO2 fraction"]
     return df_gc.with_columns(
         [(pl.col(f"Outlet Mole Fraction {s} / 1") * flow).alias(f"Outlet Molar Flow {s} / mol/s") for s in species]
-        + [pl.lit(inlet).alias("Inlet CO2 / mol/s")]
     )
 
 
