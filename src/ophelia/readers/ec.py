@@ -60,13 +60,12 @@ def _dt_to_df(dt: xarray.DataTree) -> pl.DataFrame:
 
 
 def get_eis_resistances(df: pl.DataFrame) -> pl.DataFrame | None:
-    """Return the start time and high-frequency resistance of each EIS spectrum."""
-    if "Frequency / Hz" not in df:
+    """Return the start time and high-frequency resistance of each EIS spectrum (or None if no EIS)."""
+    eis = df.filter(pl.col("Frequency / Hz") > 0) if "Frequency / Hz" in df else df.clear()
+    if eis.is_empty():
         warn("No EIS found, so resistance is not included.", stacklevel=2)
         return None
-    eis = df.filter(pl.col("Frequency / Hz") > 0).with_columns(
-        (pl.col("Frequency / Hz").diff().fill_null(0) > 0).cum_sum().alias("EIS Index")
-    )
+    eis = eis.with_columns((pl.col("Frequency / Hz").diff().fill_null(0) > 0).cum_sum().alias("EIS Index"))
     rows = [
         (
             g["Unix Time / s"][0],
