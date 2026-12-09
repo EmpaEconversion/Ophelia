@@ -155,6 +155,6 @@ def analyse_reactor(
         if meta.jsonld:
             file = output_path / "CatINFO_metadata.json"
             with file.open("w") as f:
-                json.dump(meta, f, indent=4)
+                json.dump(meta.jsonld, f, indent=4, encoding="utf-8")
 
     return df_gc, df_lc
