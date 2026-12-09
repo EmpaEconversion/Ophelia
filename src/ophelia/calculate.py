@@ -23,7 +23,7 @@ def ensure_temperature(df: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
 def molar_rates(df_gc: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
     """Add the outlet molar rate of each GC species from its fraction and the outlet flow."""
     species = [s for s in COMPOSITION if f"Outlet Mole Fraction {s} / 1" in df_gc.columns]
-    flow = pl.col("Flow / nml/min") / 60 / MOLAR_VOLUME  # mol/s total
+    flow = pl.col("Outlet Flow Rate / smL/min") / 60 / MOLAR_VOLUME  # mol/s total
     # TODO: What about CO?
     inlet = dict_metadata["Inlet flow / mL/min"] / 60 / MOLAR_VOLUME * dict_metadata["Inlet CO2 fraction"]
     return df_gc.with_columns(

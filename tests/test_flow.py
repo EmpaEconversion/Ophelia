@@ -33,4 +33,4 @@ def test_drycal_overnight(tmp_path: Path) -> None:
         datetime(2025, 6, 17, 21, 59, tzinfo=UTC).timestamp(),
         datetime(2025, 6, 17, 22, 1, tzinfo=UTC).timestamp(),
     ]
-    assert df["Flow / nml per min"].to_list() == [20.0, 21.0]
+    assert df["Outlet Flow Rate / smL/min"].to_list() == [20.0, 21.0]

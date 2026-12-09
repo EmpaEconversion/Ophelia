@@ -41,7 +41,7 @@ def _read_custom_flow(file: Path) -> pl.DataFrame:
     )
     return df.select(
         pl.col("Unix timestamp").alias("Unix Time / s"),
-        pl.col("Flow").alias("Flow / nml/min"),
+        pl.col("Flow").alias("Outlet Flow Rate / smL/min"),
     )
 
 
@@ -59,5 +59,5 @@ def _read_drycal_flow(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
 
     return df.select(
         (local_time.dt.replace_time_zone(tz).dt.epoch("us") / 1e6).alias("Unix Time / s"),
-        pl.col("DryCal smL/min ").alias("Flow / nml/min"),
+        pl.col("DryCal smL/min ").alias("Outlet Flow Rate / smL/min"),
     )
