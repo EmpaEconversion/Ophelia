@@ -16,4 +16,4 @@ def test_times_start_at_log_time(tz: str, utc_hour: int) -> None:
     df = pressure.read(EXAMPLE, tz=tz)
 
     start = datetime(2025, 6, 17, utc_hour, 41, 27, 826000, tzinfo=UTC).timestamp()
-    assert (df["uts"] - df["Time [s]"]).to_list() == pytest.approx([start] * len(df))
+    assert (df["Unix Time / s"] - df["Time [s]"]).to_list() == pytest.approx([start] * len(df))

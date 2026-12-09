@@ -56,4 +56,4 @@ def test_times_are_filename_start_plus_offset(tmp_path: Path) -> None:
         datetime(2025, 6, 17, 11, 40, tzinfo=UTC).timestamp(),
         datetime(2025, 6, 17, 12, 40, tzinfo=UTC).timestamp(),
     ]
-    assert df["Formic acid / mmol/L"].to_list() == [0.5, 1.5]
+    assert df["Concentration HCOOH / mmol/L"].to_list() == [0.5, 1.5]

@@ -17,4 +17,4 @@ def test_reads_example() -> None:
     assert len(df) == 40
     assert df["Unix Time / s"].is_sorted()
     assert df["Unix Time / s"][0] == pytest.approx(datetime(2025, 6, 17, 11, 47, 27, 762000, tzinfo=UTC).timestamp())
-    assert df["CO / %"][0] == pytest.approx(0.46928229385610354)
+    assert df["Outlet Mole Fraction CO / 1"][0] == pytest.approx(0.0046928229385610354)
