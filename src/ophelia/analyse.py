@@ -2,6 +2,7 @@
 
 import re
 from pathlib import Path
+from warnings import warn
 
 import polars as pl
 
@@ -14,16 +15,25 @@ from ophelia.readers import ec, flow, gc, lc, metadata, pressure, temperature
 
 def analyse(folder: Path, output_folder: Path = Path("./output")) -> dict[str, pl.DataFrame]:
     """Analyse a folder."""
-    # Read shared files
+    # Find shared files
     path_gc = find_one(folder, "*-GC.zip")
     path_flow = find_one(folder, "*flow.csv")
     path_pressure = find_one_optional(folder, "*-pressure.csv", "*-pressure.txt")
     path_temperature = find_one_optional(folder, "*-temperature.csv")
 
+    # Read shared files
     df_gc = gc.read(path_gc)
     df_flow = flow.read(path_flow)
-    df_pressure = pressure.read(path_pressure) if path_pressure else None
-    df_temperature = temperature.read(path_temperature) if path_temperature else None
+    if path_pressure:
+        df_pressure = pressure.read(path_pressure)
+    else:
+        warn("No pressure measurement file found.", stacklevel=2)
+        df_pressure = None
+    if path_temperature:
+        df_temperature = temperature.read(path_temperature)
+    else:
+        warn("No temperature measurement file found, fixed value from metadata will be used.", stacklevel=2)
+        df_temperature = None
 
     # Analyse each reactor
     gc_cycle = _gc_reactors(path_gc)
@@ -38,7 +48,7 @@ def analyse(folder: Path, output_folder: Path = Path("./output")) -> dict[str, p
         df_lc = lc.read(path_lc) if path_lc else None
         dict_metadata = metadata.read(path_metadata)
 
-        # Get reactor-specific columns from shared files
+        # Get reactor-specific columns from shared dataframes
         df_pressure_single = pressure.select_reactor(df_pressure, reactor)
         df_temperature_single = temperature.select_reactor(df_temperature, reactor)
 
@@ -105,6 +115,7 @@ def analyse_reactor(
     )
 
     # Calculate new quantities
+    df_gc = calculate.ensure_temperature(df_gc, dict_metadata)
     df_gc = calculate.molar_rates(df_gc, dict_metadata)
     df_gc = calculate.faradaic_efficiency(df_gc, dict_metadata)
     df_gc = calculate.corrected_erhe(df_gc, dict_metadata)
@@ -122,6 +133,7 @@ def analyse_reactor(
         )
 
         # Calculate new quantities
+        df_lc = calculate.ensure_temperature(df_lc, dict_metadata)
         df_lc = calculate.lc_rates(df_lc, dict_metadata)
         df_lc = calculate.faradaic_efficiency(
             df_lc, dict_metadata, rate="Production Rate {} / mol/s", current="Average Current / A"

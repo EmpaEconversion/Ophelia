@@ -12,6 +12,14 @@ R_GAS = 8.31446261815324  # J/(mol K)
 MOLAR_VOLUME = 22413.97  # mL/mol at 0 degC, 1 atm
 
 
+def ensure_temperature(df: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
+    """Add fixed temperature column from metadata, if measurement isn't available."""
+    if "Temperature / degC" not in df.columns:
+        return df.with_columns(
+            pl.lit(dict_metadata["Temperature / degC"]).alias("Temperature / degC")
+        )
+    return df
+
 def molar_rates(df_gc: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
     """Add the outlet molar rate of each GC species from its fraction and the outlet flow."""
     species = [s for s in COMPOSITION if f"Outlet Mole Fraction {s} / 1" in df_gc.columns]
