@@ -1,5 +1,6 @@
 """Write analysis results to files."""
 
+from importlib.metadata import version
 from itertools import groupby
 from pathlib import Path
 
@@ -9,11 +10,14 @@ import xlsxwriter
 from ophelia.dicts import COMPOSITION
 
 
-def write_xlsx(df: pl.DataFrame, path: Path) -> None:
-    """Write df with merged quantity names on row 1 and species or column names on row 2."""
+def write_xlsx(df: pl.DataFrame, path: Path, dict_metadata: dict) -> None:
+    """Write df to a Data sheet, and the metadata values used and ophelia version to a Metadata sheet.
+
+    The Data sheet has merged quantity names on row 1 and species or column names on row 2.
+    """
     headers = [_split_header(column) for column in df.columns]
     with xlsxwriter.Workbook(path) as wb:
-        ws = wb.add_worksheet()
+        ws = wb.add_worksheet("Data")
         header_format = wb.add_format({"bold": True, "align": "center", "bottom": 1})
         ws.write_row(1, 0, [species or quantity for quantity, species in headers], header_format)
 
@@ -37,9 +41,16 @@ def write_xlsx(df: pl.DataFrame, path: Path) -> None:
             freeze_panes=(2, 1),
             dtype_formats={pl.Float64: "General"},
         )
-        for i, (_, species) in enumerate(headers):
-            if species:
+        for i, (_, header_species) in enumerate(headers):
+            if header_species:
                 ws.set_column(i, i, 16)
+
+        ws_metadata = wb.add_worksheet("Metadata")
+        ws_metadata.write_row(0, 0, ["Name", "Value"], wb.add_format({"bold": True, "bottom": 1}))
+        rows = {"Ophelia version": version("ophelia"), **dict_metadata}
+        for i, (name, value) in enumerate(rows.items(), start=1):
+            ws_metadata.write_row(i, 0, [name, value])
+        ws_metadata.autofit()
 
 
 def _split_header(column: str) -> tuple[str, str]:

@@ -147,9 +147,9 @@ def analyse_reactor(
         output_path.mkdir(parents=True, exist_ok=True)
         df_ec.write_parquet(output_path / "ec.cdf.parquet")
         df_gc.write_parquet(output_path / "gc.cdf.parquet")
-        write_xlsx(df_gc, output_path / "GCdata.xlsx")
+        write_xlsx(df_gc, output_path / "GCdata.xlsx", dict_metadata)
         if df_lc is not None:
             df_lc.write_parquet(output_path / "lc.cdf.parquet")
-            write_xlsx(df_lc, output_path / "LCdata.xlsx")
+            write_xlsx(df_lc, output_path / "LCdata.xlsx", dict_metadata)
 
     return df_gc, df_lc
