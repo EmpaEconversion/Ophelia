@@ -140,6 +140,7 @@ def analyse_reactor(
         df_lc = calculate.faradaic_efficiency(
             df_lc, dict_metadata, rate="Production Rate {} / mol/s", current="Average Current / A"
         )
+        df_lc = calculate.conversion(df_lc)
         df_lc = calculate.corrected_erhe(df_lc, dict_metadata)
 
     if output_path:

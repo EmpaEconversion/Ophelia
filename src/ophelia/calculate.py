@@ -73,3 +73,11 @@ def lc_rates(df_lc: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
             for s in species
         ]
     )
+
+
+def conversion(df: pl.DataFrame, rate: str = "Production Rate {} / mol/s", feed: str = "CO2") -> pl.DataFrame:
+    """Add the fraction of inlet feed carbon converted into the products in the rate columns."""
+    products = [s for s in COMPOSITION if s != feed and rate.format(s) in df.columns]
+    carbon_out = pl.sum_horizontal(pl.col(rate.format(s)) * COMPOSITION[s]["C"] for s in products)
+    carbon_in = pl.col(f"Inlet {feed} / mol/s") * COMPOSITION[feed]["C"]
+    return df.with_columns((carbon_out / carbon_in).alias("Carbon Conversion / 1"))
