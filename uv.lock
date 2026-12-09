@@ -824,6 +824,7 @@ dependencies = [
     { name = "polars" },
     { name = "pytz" },
     { name = "xarray" },
+    { name = "xlsxwriter" },
     { name = "yadg" },
 ]
 
@@ -847,6 +848,7 @@ requires-dist = [
     { name = "polars", specifier = ">=2.2.0" },
     { name = "pytz", specifier = ">=2026.6" },
     { name = "xarray", specifier = ">=2026.12" },
+    { name = "xlsxwriter", specifier = ">=3.3.5" },
     { name = "yadg", specifier = "==7.0.1" },
 ]
 
@@ -1723,6 +1725,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/a2/b7/ab70e74ea8f2f54e3234b0cd55da6d08c7a9fc631bca6af16dd4650819b1/xarray-2026.12.0.tar.gz", hash = "sha256:1daa1b3e66faf64499048192d11c5e636e76c20ffa396ff25d9cad93232a3e89", size = 3289150, upload-time = "2026-12-03T09:11:46.294Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c9/86/7b319474e87a4bfc5446363b6195b9177404d18c60e8cec036c99339f3d6/xarray-2026.12.0-py3-none-any.whl", hash = "sha256:3fd23e27b7eb5d61d49db8fd6aa533338b97432984969ca39df2c2af9f18e78d", size = 1537359, upload-time = "2026-12-03T09:11:44.439Z" },
+]
+
+[[package]]
+name = "xlsxwriter"
+version = "3.3.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/48/7f8ca4313f31fd49cd2461eb7e73cf5d18689a5f723f2eba15a32eadeb95/xlsxwriter-3.3.5.tar.gz", hash = "sha256:428f41ab403564b0c4572112aa1f6ff92bbe2a4a75eb2f18e4e631b8d3645808", size = 240090, upload-time = "2026-11-29T23:54:54.866Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a8/30/c896baec721610b0c594ff3660387c21227c8fa0ed05610cae036c90447e/xlsxwriter-3.3.5-py3-none-any.whl", hash = "sha256:655bd84020f3edbff5b5b6bd188d0b9865064c999aafccdae63e44d3f9dadf7e", size = 192819, upload-time = "2026-11-29T23:54:53.393Z" },
 ]
 
 [[package]]

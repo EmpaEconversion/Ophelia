@@ -16,6 +16,7 @@ dependencies = [
     "polars>=2.2.0",
     "pytz>=2026.6",
     "xarray>=2026.12",
+    "xlsxwriter>=3.3.5",
     "yadg==7.0.1",
 ]
 

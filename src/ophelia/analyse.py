@@ -8,6 +8,7 @@ import polars as pl
 from ophelia import calculate
 from ophelia._files import find_one, find_one_optional, visible_glob
 from ophelia.combine import cut_gc_times, interpolate_on_time
+from ophelia.output import write_xlsx
 from ophelia.readers import ec, flow, gc, lc, metadata, pressure, temperature
 
 
@@ -128,9 +129,12 @@ def analyse_reactor(
         df_lc = calculate.corrected_erhe(df_lc, dict_metadata)
 
     if output_path:
+        output_path.mkdir(parents=True, exist_ok=True)
         df_ec.write_parquet(output_path / "ec.cdf.parquet")
         df_gc.write_parquet(output_path / "gc.cdf.parquet")
+        write_xlsx(df_gc, output_path / "GCdata.xlsx")
         if df_lc is not None:
-            df_gc.write_parquet(output_path / "lc.cdf.parquet")
+            df_lc.write_parquet(output_path / "lc.cdf.parquet")
+            write_xlsx(df_lc, output_path / "LCdata.xlsx")
 
     return df_gc, df_lc
