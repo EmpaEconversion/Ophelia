@@ -1,5 +1,6 @@
 """The Ophelia analysis pipeline."""
 
+import json
 import re
 from pathlib import Path
 from warnings import warn
@@ -46,7 +47,7 @@ def analyse(folder: Path, output_folder: Path = Path("./output")) -> dict[str, p
 
         df_ec = ec.read(paths_ec)
         df_lc = lc.read(path_lc) if path_lc else None
-        dict_metadata = metadata.read(path_metadata)
+        meta = metadata.read(path_metadata)
 
         # Get reactor-specific columns from shared dataframes
         df_pressure_single = pressure.select_reactor(df_pressure, reactor)
@@ -60,7 +61,7 @@ def analyse(folder: Path, output_folder: Path = Path("./output")) -> dict[str, p
             df_pressure=df_pressure_single,
             df_temperature=df_temperature_single,
             df_lc=df_lc,
-            dict_metadata=dict_metadata,
+            meta=meta,
             output_path=output_folder / f"U{reactor}" if reactor else output_folder,
         )
         results[f"GC{reactor or 0}"] = res_gc
@@ -92,7 +93,7 @@ def analyse_reactor(
     df_pressure: pl.DataFrame | None,
     df_temperature: pl.DataFrame | None,
     df_lc: pl.DataFrame | None,
-    dict_metadata: dict,
+    meta: metadata.Metadata,
     output_path: Path | None = None,
 ) -> tuple[pl.DataFrame, pl.DataFrame | None]:
     """Analyse data for a single reactor."""
@@ -115,11 +116,11 @@ def analyse_reactor(
     )
 
     # Calculate new quantities
-    df_gc = calculate.ensure_temperature(df_gc, dict_metadata)
-    df_gc = calculate.inlet_rate(df_gc, dict_metadata)
+    df_gc = calculate.ensure_temperature(df_gc, meta)
+    df_gc = calculate.inlet_rate(df_gc, meta)
     df_gc = calculate.molar_rates(df_gc)
-    df_gc = calculate.faradaic_efficiency(df_gc, dict_metadata)
-    df_gc = calculate.corrected_erhe(df_gc, dict_metadata)
+    df_gc = calculate.faradaic_efficiency(df_gc, meta)
+    df_gc = calculate.corrected_erhe(df_gc, meta)
 
     # If LC exists, do similar thing
     if df_lc is not None:
@@ -134,22 +135,26 @@ def analyse_reactor(
         )
 
         # Calculate new quantities
-        df_lc = calculate.ensure_temperature(df_lc, dict_metadata)
-        df_lc = calculate.inlet_rate(df_lc, dict_metadata)
-        df_lc = calculate.lc_rates(df_lc, dict_metadata)
+        df_lc = calculate.ensure_temperature(df_lc, meta)
+        df_lc = calculate.inlet_rate(df_lc, meta)
+        df_lc = calculate.lc_rates(df_lc, meta)
         df_lc = calculate.faradaic_efficiency(
-            df_lc, dict_metadata, rate="Production Rate {} / mol/s", current="Average Current / A"
+            df_lc, meta, rate="Production Rate {} / mol/s", current="Average Current / A"
         )
         df_lc = calculate.conversion(df_lc)
-        df_lc = calculate.corrected_erhe(df_lc, dict_metadata)
+        df_lc = calculate.corrected_erhe(df_lc, meta)
 
     if output_path:
         output_path.mkdir(parents=True, exist_ok=True)
         df_ec.write_parquet(output_path / "ec.cdf.parquet")
         df_gc.write_parquet(output_path / "gc.cdf.parquet")
-        write_xlsx(df_gc, output_path / "GCdata.xlsx", dict_metadata)
+        write_xlsx(df_gc, output_path / "GCdata.xlsx", meta)
         if df_lc is not None:
             df_lc.write_parquet(output_path / "lc.cdf.parquet")
-            write_xlsx(df_lc, output_path / "LCdata.xlsx", dict_metadata)
+            write_xlsx(df_lc, output_path / "LCdata.xlsx", meta)
+        if meta.jsonld:
+            file = output_path / "CatINFO_metadata.json"
+            with file.open("w") as f:
+                json.dump(meta, f, indent=4)
 
     return df_gc, df_lc

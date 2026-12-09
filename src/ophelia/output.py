@@ -8,9 +8,10 @@ import polars as pl
 import xlsxwriter
 
 from ophelia.dicts import COMPOSITION
+from ophelia.readers.metadata import Metadata
 
 
-def write_xlsx(df: pl.DataFrame, path: Path, dict_metadata: dict) -> None:
+def write_xlsx(df: pl.DataFrame, path: Path, meta: Metadata) -> None:
     """Write df to a Data sheet, and the metadata values used and ophelia version to a Metadata sheet.
 
     The Data sheet has merged quantity names on row 1 and species or column names on row 2.
@@ -46,10 +47,10 @@ def write_xlsx(df: pl.DataFrame, path: Path, dict_metadata: dict) -> None:
                 ws.set_column(i, i, 16)
 
         ws_metadata = wb.add_worksheet("Metadata")
-        ws_metadata.write_row(0, 0, ["Name", "Value"], wb.add_format({"bold": True, "bottom": 1}))
-        rows = {"Ophelia version": version("ophelia"), **dict_metadata}
-        for i, (name, value) in enumerate(rows.items(), start=1):
-            ws_metadata.write_row(i, 0, [name, value])
+        ws_metadata.write_row(0, 0, ["Name", "Value", "Source"], wb.add_format({"bold": True, "bottom": 1}))
+        ws_metadata.write_row(1, 0, ["Ophelia version", version("ophelia")])
+        for i, (name, value) in enumerate(meta.values.items(), start=2):
+            ws_metadata.write_row(i, 0, [name, value, meta.sources[name]])
         ws_metadata.autofit()
 
 

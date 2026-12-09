@@ -4,6 +4,7 @@ import json
 import re
 import warnings
 from pathlib import Path
+from typing import NamedTuple
 
 import openpyxl
 from battinfoconverter_backend import convert_excel_to_jsonld
@@ -19,27 +20,49 @@ DEFAULTS = {
 }
 
 
-def read(file: Path | None) -> dict[str, float]:
-    """Read a BattINFO xlsx or JSON-LD, or an old-style metadata xlsx, using defaults for missing values."""
+class Metadata(NamedTuple):
+    """Wrapper for metadata."""
+
+    values: dict[str, float]
+    sources: dict[str, str]
+    jsonld: dict | None
+
+
+def read(file: Path | None) -> Metadata:
+    """Read a CatINFO xlsx or JSON-LD, or an old-style metadata xlsx, using defaults for missing values."""
     if file is None:
+        jsonld = None
         found = {}
     elif file.suffix == ".json":
-        found, source = _from_jsonld(json.loads(file.read_text(encoding="utf-8"))), "BattINFO"
+        jsonld = json.loads(file.read_text(encoding="utf-8"))
+        found = _from_jsonld(jsonld)
+        source = "CatINFO"
     elif _is_old_excel(file):
-        found, source = _from_old_excel(file), "old metadata xlsx"
+        jsonld = None
+        found = _from_old_excel(file)
+        source = "old metadata xlsx"
     else:
-        found, source = _from_jsonld(convert_excel_to_jsonld(file)), "BattINFO"
+        jsonld = convert_excel_to_jsonld(file)
+        found = _from_jsonld(jsonld)
+        source = "CatINFO"
 
-    metadata: dict[str, float] = {}
+    values: dict[str, float] = {}
+    sources: dict[str, str] = {}
     for key, default in DEFAULTS.items():
         value = found.get(key)
         if value is None:
-            metadata[key] = default
+            values[key] = default
+            sources[key] = "default"
             warnings.warn(f"{key}: {default} (not found in metadata, using default value)", stacklevel=2)
         else:
-            metadata[key] = value
+            values[key] = value
+            sources[key] = source
             print(f"{key}: {value} (from {source})")
-    return metadata
+    return Metadata(
+        values=values,
+        sources=sources,
+        jsonld=jsonld,
+    )
 
 
 def _from_jsonld(doc: dict) -> dict[str, float | None]:

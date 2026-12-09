@@ -6,22 +6,23 @@ import numpy as np
 import polars as pl
 
 from ophelia.dicts import COMPOSITION
+from ophelia.readers.metadata import Metadata
 
 F = 96485.3321  # A / mol
 R_GAS = 8.31446261815324  # J/(mol K)
 MOLAR_VOLUME = 22413.97  # mL/mol at 0 degC, 1 atm
 
 
-def ensure_temperature(df: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
+def ensure_temperature(df: pl.DataFrame, meta: Metadata) -> pl.DataFrame:
     """Add fixed temperature column from metadata, if measurement isn't available."""
     if "Temperature / degC" not in df.columns:
-        return df.with_columns(pl.lit(dict_metadata["Temperature / degC"]).alias("Temperature / degC"))
+        return df.with_columns(pl.lit(meta.values["Temperature / degC"]).alias("Temperature / degC"))
     return df
 
 
-def inlet_rate(df: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
+def inlet_rate(df: pl.DataFrame, meta: Metadata) -> pl.DataFrame:
     """Add the constant inlet CO2 molar flow from the metadata inlet flow and CO2 fraction."""
-    rate = dict_metadata["Inlet flow / mL/min"] / 60 / MOLAR_VOLUME * dict_metadata["Inlet CO2 fraction"]
+    rate = meta.values["Inlet flow / mL/min"] / 60 / MOLAR_VOLUME * meta.values["Inlet CO2 fraction"]
     return df.with_columns(pl.lit(rate).alias("Inlet CO2 / mol/s"))
 
 
@@ -36,24 +37,24 @@ def molar_rates(df_gc: pl.DataFrame) -> pl.DataFrame:
 
 
 def faradaic_efficiency(
-    df_gc: pl.DataFrame, dict_metadata: dict, rate: str = "Outlet Molar Flow {} / mol/s", current: str = "Current / A"
+    df_gc: pl.DataFrame, meta: Metadata, rate: str = "Outlet Molar Flow {} / mol/s", current: str = "Current / A"
 ) -> pl.DataFrame:
     """Add the Faradaic Efficiency."""
     species = [s for s in COMPOSITION if rate.format(s) in df_gc.columns]
 
     def _fe(s: str) -> pl.Expr:
         chem = COMPOSITION[s]
-        n_electrons = dict_metadata["Carbon oxidation state"] * chem["C"] + chem["H"] - 2 * chem["O"]
+        n_electrons = meta.values["Carbon oxidation state"] * chem["C"] + chem["H"] - 2 * chem["O"]
         return pl.col(rate.format(s)) * n_electrons * F / -pl.col(current)
 
     return df_gc.with_columns(_fe(s).alias(f"Faradaic Efficiency {s} / 1") for s in species)
 
 
-def corrected_erhe(df_gc: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
+def corrected_erhe(df_gc: pl.DataFrame, meta: Metadata) -> pl.DataFrame:
     """Add resistance corrected E vs RHE."""
     t_kelvin = pl.col("Temperature / degC") + 273.15
-    eref = dict_metadata["Reference electrode potential / V"]
-    potential = pl.col("Voltage / V") + eref + (np.log(10) * R_GAS * t_kelvin / F) * dict_metadata["pH"]
+    eref = meta.values["Reference electrode potential / V"]
+    potential = pl.col("Voltage / V") + eref + (np.log(10) * R_GAS * t_kelvin / F) * meta.values["pH"]
     if "Resistance / ohm" in df_gc.columns:
         potential = potential - pl.col("Current / A") * pl.col("Resistance / ohm")
     else:
@@ -61,11 +62,11 @@ def corrected_erhe(df_gc: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
     return df_gc.with_columns(potential.alias("Potential vs RHE / V"))
 
 
-def lc_rates(df_lc: pl.DataFrame, dict_metadata: dict) -> pl.DataFrame:
+def lc_rates(df_lc: pl.DataFrame, meta: Metadata) -> pl.DataFrame:
     """Add the average current and production rate."""
     species = [s for s in COMPOSITION if f"Concentration {s} / mmol/L" in df_lc.columns]
     dt = pl.col("Unix Time / s").diff()
-    volume_ml = dict_metadata["Catholyte volume / mL"]
+    volume_ml = meta.values["Catholyte volume / mL"]
     return df_lc.with_columns(
         [(pl.col("Charge / C").diff() / dt).alias("Average Current / A")]
         + [
