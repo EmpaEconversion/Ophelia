@@ -48,6 +48,6 @@ def select_reactor(df: pl.DataFrame | None, reactor: int | None) -> pl.DataFrame
     liquid_column = reactor_column(df.columns, r"U(\d+)Liquid\(Read\)\[mbar\]", reactor)
     return df.select(
         pl.col("Unix Time / s"),
-        pl.col(gas_column).alias("Gas Pressure / mBar"),
-        pl.col(liquid_column).alias("Liquid Pressure / mBar"),
+        pl.col(gas_column).alias("Gas Pressure / mbar"),
+        pl.col(liquid_column).alias("Liquid Pressure / mbar"),
     )
