@@ -1,22 +1,40 @@
 """Reads gas chromatography into a dataframe."""
 
+import json
+import zipfile
+from datetime import datetime
 from pathlib import Path
+from warnings import warn
 
 import polars as pl
-from yadg.extractors import extract
 
 from ophelia.dicts import PREF_NAMES
 
 
 def read(file: Path) -> pl.DataFrame:
-    """Read GC data and transpose into concentration columns vs unix time."""
-    ds = extract("fusion.json", file).dataset
-    conc = ds["concentration"].transpose("uts", "species").to_numpy()
-    return pl.DataFrame(
-        {"Unix Time / s": ds["uts"].to_numpy()}
-        | {
-            f"Outlet Mole Fraction {PREF_NAMES[species]} / 1": conc[:, i] / 100
-            for i, species in enumerate(ds["species"].to_numpy())
-        },
-        nan_to_null=True,
+    """Read GCzip data, just getting times and concentrations."""
+    # TODO: Move these changes to upstream yadg extract
+    with zipfile.ZipFile(file) as zf:
+        filenames = sorted(n for n in zf.namelist() if n.endswith(".fusion-data"))
+        rows = [_read_json(zf, name) for name in filenames]
+    df = pl.from_dicts(rows, infer_schema_length=None)
+    labels = [s for s in PREF_NAMES if s in df]
+    if unknown := set(df.columns) - set(PREF_NAMES) - {"Unix Time / s"}:
+        warn(f"Ignoring GC species not in PREF_NAMES: {sorted(unknown)}", stacklevel=2)
+    return df.select(
+        "Unix Time / s",
+        *[
+            (pl.col(s).cast(pl.Float64) / 100).alias(f"Outlet Mole Fraction {PREF_NAMES[s]} / 1")
+            for s in sorted(labels)
+        ],
     ).sort("Unix Time / s")
+
+
+def _read_json(zf: zipfile.ZipFile, name: str) -> dict:
+    doc = json.loads(zf.read(name))
+    row = {"Unix Time / s": datetime.fromisoformat(doc["runTimeStamp"]).timestamp()}
+    for detector in sorted(doc["detectors"]):
+        for peak in doc["detectors"][detector].get("analysis", {}).get("peaks", []):
+            if "label" in peak:
+                row[peak["label"]] = peak.get("concentration")
+    return row
