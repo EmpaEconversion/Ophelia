@@ -3,20 +3,66 @@ name = "ophelia"
 version = "0.1.0"
 description = "Data pipeline for eCO2R experiments at Empa"
 readme = "README.md"
-requires-python = ">=3.11,<3.15"
+requires-python = ">=3.12,<3.15"
 dependencies = [
-    "dgbowl-schemas==125",
+    "battinfoconverter-backend>=3.4.1",
+    "dgbowl-schemas==127",
     "dgpost==2.4",
     "ipykernel>=7.4.0",
     "matplotlib>=3.10,<3.11",
-    "numpy>=2.3,<3",
+    "numpy>=2.5,<3",
     "openpyxl>=3.1,<4",
     "pandas>=2.3,<3",
-    "pytz>=2024.1",
-    "xarray>=2025.8,<2026.10",
-    "yadg==6.2.4",
+    "polars>=2.2.0",
+    "pytz>=2026.6",
+    "xarray>=2026.12",
+    "xlsxwriter>=3.3.5",
+    "yadg==7.0.1",
 ]
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 120
+lint.select = ["ALL"]
+lint.ignore = [
+    "N803",
+    "N806",
+    "N815",
+    "PLR0913",
+    "PLR0917",
+    "PLR2004",
+    "TD002",
+    "TD003",
+    "D203",
+    "D213",
+    "COM812",
+    "CPY001",
+    "T201",
+    "FIX002",
+    "BLE001",
+    "E722",
+    "SIM105",
+    "S110",
+    "DTZ007",
+]
+fix = true
+
+[tool.ruff.lint.extend-per-file-ignores]
+"tests/*.py" = [
+    "ANN001",  # Fixture params
+    "ARG001",  # Unused arg in func
+    "ARG002",  # Unused arg in method
+    "S101",    # Asserts allowed in tests
+    "PT011",   # Allow just checking for ValueError without match
+]

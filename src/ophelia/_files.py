@@ -1,0 +1,69 @@
+"""Shared file helper."""
+
+import re
+import zipfile
+from pathlib import Path
+from warnings import warn
+
+
+def visible_glob(folder: str | Path, pattern: str) -> list[Path]:
+    """Return Path.glob skipping anything starting with '.' or Office's '~$' lock-file prefix."""
+    folder = Path(folder)
+    return [p for p in folder.glob(pattern) if not any(s.startswith((".", "~$")) for s in p.relative_to(folder).parts)]
+
+
+def _find_one(folder: Path, *patterns: str, required: bool = True) -> Path | None:
+    """Return the first file matching patterns, in order of preference, warning if there are several."""
+    matches = list(dict.fromkeys(p for pattern in patterns for p in sorted(visible_glob(folder, pattern))))
+    if not matches:
+        if required:
+            msg = f"No file matching {', '.join(patterns)} in {folder}"
+            raise FileNotFoundError(msg)
+        return None
+    if len(matches) > 1:
+        warn(f"Found {len(matches)} files matching {', '.join(patterns)}, using {matches[0].name}", stacklevel=2)
+    return matches[0]
+
+
+def find_one(folder: Path, *patterns: str) -> Path:
+    """Return the first file matching patterns, in order of preference, warning if there are several."""
+    res = _find_one(folder, *patterns, required=True)
+    assert isinstance(res, Path)  # noqa: S101 for type checking
+    return res
+
+
+def find_one_optional(folder: Path, *patterns: str) -> Path | None:
+    """Return the first file matching patterns, in order of preference, None if no matches, or warn for several."""
+    return _find_one(folder, *patterns, required=False)
+
+
+def extract_zip(zip_path: Path, folder: Path) -> Path:
+    """Extract zip_path into folder/<zip name>, returning its single top-level folder if it has one."""
+    target = folder / zip_path.stem
+    with zipfile.ZipFile(zip_path) as zf:
+        zf.extractall(target)
+    children = [p for p in visible_glob(target, "*") if p.name != "__MACOSX"]
+    return children[0] if len(children) == 1 and children[0].is_dir() else target
+
+
+def zip_folder(folder: Path, zip_path: Path) -> Path:
+    """Zip everything in folder into zip_path, with paths relative to folder."""
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for file in sorted(folder.rglob("*")):
+            if file.is_file():
+                zf.write(file, file.relative_to(folder))
+    return zip_path
+
+
+def reactor_column(columns: list[str], pattern: str, reactor: int | None) -> str:
+    """Return the column matching pattern for reactor, falling back to the only match."""
+    found = {int(m.group(1)): c for c in columns if (m := re.fullmatch(pattern, c))}
+    if reactor in found:
+        return found[reactor]
+    if len(found) == 1:
+        column = next(iter(found.values()))
+        if reactor is not None:
+            warn(f"No column for reactor {reactor}, using {column}", stacklevel=3)
+        return column
+    msg = f"Cannot pick a column for reactor {reactor} from {list(found.values())}"
+    raise ValueError(msg)
