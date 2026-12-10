@@ -9,6 +9,11 @@ import polars as pl
 from ophelia._files import reactor_column
 
 
+def log_path(file: Path) -> Path:
+    """Path of the '*-pressurelog.txt' that belongs to a pressure data file."""
+    return file.with_name(file.stem.replace("-pressure", "-pressurelog.txt"))
+
+
 def read(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
     """Get pressure readings with time converted to unix time.
 
@@ -20,7 +25,7 @@ def read(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
         msg = f"Pressure data file should be .csv or .txt, not '{file.suffix}'"
         raise ValueError(msg)
 
-    log_file = file.with_name(file.stem.replace("-pressure", "-pressurelog.txt"))
+    log_file = log_path(file)
     if not log_file.exists():
         msg = (
             "Could not find pressure log file. "

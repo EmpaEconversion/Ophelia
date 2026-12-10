@@ -1,13 +1,16 @@
 """Dataclass for cell data."""
 
 import json
+import tempfile
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import Self
 
 import polars as pl
 
+from ophelia._files import extract_zip
 from ophelia.output import write_xlsx
 from ophelia.readers.metadata import Metadata
 
@@ -28,6 +31,7 @@ class CellData:
     resistance: pl.DataFrame | None = None
     pressure: pl.DataFrame | None = None
     temperature: pl.DataFrame | None = None
+    inputs: tuple[str, ...] = ()  # input files used, relative to the experiment folder
 
     def save(self, folder: Path) -> None:
         """Write every table as parquet, GC and LC also as xlsx, the metadata used, and the CatINFO JSON-LD."""
@@ -40,8 +44,10 @@ class CellData:
             write_xlsx(self.lc, folder / "LCdata.xlsx", self.meta)
         info = {
             "ophelia_version": version("ophelia"),
+            "created": datetime.now(UTC).isoformat(timespec="seconds"),
             "name": self.name,
             "reactor": self.reactor,
+            "inputs": self.inputs,
             "meta": {"name": self.meta.name, "values": self.meta.values, "sources": self.meta.sources},
         }
         (folder / "ophelia_metadata.json").write_text(json.dumps(info, indent=4), encoding="utf-8")
@@ -55,4 +61,18 @@ class CellData:
         jsonld_file = folder / "CatINFO_metadata.json"
         jsonld = json.loads(jsonld_file.read_text(encoding="utf-8")) if jsonld_file.exists() else None
         tables = {t: pl.read_parquet(p) for t in TABLES if (p := folder / f"{t}.cdf.parquet").exists()}
-        return cls(name=info["name"], reactor=info["reactor"], meta=Metadata(**info["meta"], jsonld=jsonld), **tables)
+        return cls(
+            name=info["name"],
+            reactor=info["reactor"],
+            meta=Metadata(**info["meta"], jsonld=jsonld),
+            inputs=tuple(info["inputs"]),
+            **tables,
+        )
+
+
+def load(path: Path) -> dict[int, CellData]:
+    """Load every cell saved in an output folder or zip, keyed by reactor number (0 if single)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = extract_zip(path, Path(tmp)) if path.suffix.lower() == ".zip" else path
+        cells = [CellData.load(file.parent) for file in sorted(folder.rglob("ophelia_metadata.json"))]
+    return {cell.reactor or 0: cell for cell in cells}

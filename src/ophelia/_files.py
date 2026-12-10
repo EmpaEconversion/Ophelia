@@ -1,6 +1,7 @@
 """Shared file helper."""
 
 import re
+import zipfile
 from pathlib import Path
 from warnings import warn
 
@@ -34,6 +35,24 @@ def find_one(folder: Path, *patterns: str) -> Path:
 def find_one_optional(folder: Path, *patterns: str) -> Path | None:
     """Return the first file matching patterns, in order of preference, return None if no matches, or warn for several."""
     return _find_one(folder, *patterns, required=False)
+
+
+def extract_zip(zip_path: Path, folder: Path) -> Path:
+    """Extract zip_path into folder/<zip name>, returning its single top-level folder if it has one."""
+    target = folder / zip_path.stem
+    with zipfile.ZipFile(zip_path) as zf:
+        zf.extractall(target)
+    children = [p for p in visible_glob(target, "*") if p.name != "__MACOSX"]
+    return children[0] if len(children) == 1 and children[0].is_dir() else target
+
+
+def zip_folder(folder: Path, zip_path: Path) -> Path:
+    """Zip everything in folder into zip_path, with paths relative to folder."""
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for file in sorted(folder.rglob("*")):
+            if file.is_file():
+                zf.write(file, file.relative_to(folder))
+    return zip_path
 
 
 def reactor_column(columns: list[str], pattern: str, reactor: int | None) -> str:

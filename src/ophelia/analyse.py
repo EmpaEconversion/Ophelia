@@ -1,20 +1,57 @@
 """The Ophelia analysis pipeline."""
 
 import re
+import tempfile
+from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 from warnings import warn
 
 import polars as pl
 
 from ophelia import calculate
-from ophelia._files import find_one, find_one_optional, visible_glob
+from ophelia._files import extract_zip, find_one, find_one_optional, visible_glob, zip_folder
 from ophelia.combine import cut_gc_times, interpolate_on_time
 from ophelia.data import CellData
 from ophelia.readers import ec, flow, gc, lc, metadata, pressure, temperature
 
 
-def analyse(folder: Path, *, save: bool = False) -> dict[int, CellData]:
-    """Analyse a folder, optionally saving each cell's results to folder/output (or folder/output/U<n>)."""
+def analyse(path: str | Path, *, save: Literal["folder", "zip"] | None = None) -> dict[int, CellData]:
+    """Analyse every cell in an experiment folder or zip.
+
+    Args:
+        path: Experiment folder or zip
+        save: None saves nothing.
+            "folder" writes results to <path>/output or <zip name>-output,
+            with U<n> subfolders for multiplex.
+            "zip" writes a zip per cell in the same place, output.zip, or
+            <zip name>-output.zip, with -U<n> added for multiplex.
+
+    Returns:
+        The results for each cell, keyed by reactor number (0 if not multiplexed).
+
+    """
+    path = Path(path)
+    if save not in {None, "folder", "zip"}:
+        msg = f"save should be None, 'folder' or 'zip', not {save!r}"
+        raise ValueError(msg)
+    is_zip = path.suffix.lower() == ".zip"
+    output = path.with_name(f"{path.stem}-output") if is_zip else path / "output"
+    with tempfile.TemporaryDirectory() as tmp:
+        results = _analyse_folder(extract_zip(path, Path(tmp) / "input") if is_zip else path)
+        for data in results.values():
+            if save == "folder":
+                data.save(output / f"U{data.reactor}" if data.reactor else output)
+            elif save == "zip":
+                name = f"{output.name}-U{data.reactor}" if data.reactor else output.name
+                data.save(Path(tmp) / "output" / name)
+                zip_folder(Path(tmp) / "output" / name, output.with_name(f"{name}.zip"))
+    return results
+
+
+def _analyse_folder(folder: str | Path) -> dict[int, CellData]:
+    folder = Path(folder)
+
     # Find shared files
     path_gc = find_one(folder, "*-GC.zip")
     path_flow = find_one(folder, "*flow.csv")
@@ -71,9 +108,10 @@ def analyse(folder: Path, *, save: bool = False) -> dict[int, CellData]:
             reactor=reactor,
             name=name,
         )
-        if save:
-            data.save(folder / "output" / f"U{reactor}" if reactor else folder / "output")
-        results[reactor or 0] = data
+        inputs = [path_gc, path_flow, path_pressure, path_temperature, *paths_ec, path_lc, path_metadata]
+        if path_pressure:
+            inputs.append(pressure.log_path(path_pressure))
+        results[reactor or 0] = replace(data, inputs=tuple(p.relative_to(folder).as_posix() for p in inputs if p))
     return results
 
 
