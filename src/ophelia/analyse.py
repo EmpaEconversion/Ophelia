@@ -1,6 +1,5 @@
 """The Ophelia analysis pipeline."""
 
-import json
 import re
 from pathlib import Path
 from warnings import warn
@@ -11,12 +10,11 @@ from ophelia import calculate
 from ophelia._files import find_one, find_one_optional, visible_glob
 from ophelia.combine import cut_gc_times, interpolate_on_time
 from ophelia.data import CellData
-from ophelia.output import write_xlsx
 from ophelia.readers import ec, flow, gc, lc, metadata, pressure, temperature
 
 
-def analyse(folder: Path, output_folder: Path = Path("./output")) -> dict[int, CellData]:
-    """Analyse a folder."""
+def analyse(folder: Path, *, save: bool = False) -> dict[int, CellData]:
+    """Analyse a folder, optionally saving each cell's results to folder/output (or folder/output/U<n>)."""
     # Find shared files
     path_gc = find_one(folder, "*-GC.zip")
     path_flow = find_one(folder, "*flow.csv")
@@ -64,10 +62,11 @@ def analyse(folder: Path, output_folder: Path = Path("./output")) -> dict[int, C
             df_temperature=df_temperature_single,
             df_lc=df_lc,
             meta=meta,
-            output_path=output_folder / f"U{reactor}" if reactor else output_folder,
             reactor=reactor,
             name=name,
         )
+        if save:
+            data.save(folder / "output" / f"U{reactor}" if reactor else folder / "output")
         results[reactor or 0] = data
     return results
 
@@ -96,7 +95,6 @@ def analyse_reactor(
     df_temperature: pl.DataFrame | None,
     df_lc: pl.DataFrame | None,
     meta: metadata.Metadata,
-    output_path: Path | None = None,
     reactor: int | None = None,
     name: str | None = None,
 ) -> CellData:
@@ -147,19 +145,6 @@ def analyse_reactor(
         )
         df_lc = calculate.conversion(df_lc)
         df_lc = calculate.corrected_erhe(df_lc, meta)
-
-    if output_path:
-        output_path.mkdir(parents=True, exist_ok=True)
-        df_ec.write_parquet(output_path / "ec.cdf.parquet")
-        df_gc.write_parquet(output_path / "gc.cdf.parquet")
-        write_xlsx(df_gc, output_path / "GCdata.xlsx", meta)
-        if df_lc is not None:
-            df_lc.write_parquet(output_path / "lc.cdf.parquet")
-            write_xlsx(df_lc, output_path / "LCdata.xlsx", meta)
-        if meta.jsonld:
-            file = output_path / "CatINFO_metadata.json"
-            with file.open("w", encoding="utf-8") as f:
-                json.dump(meta.jsonld, f, indent=4)
 
     return CellData(
         name=name or meta.name or "unknown",
