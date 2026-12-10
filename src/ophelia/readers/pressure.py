@@ -8,6 +8,9 @@ import polars as pl
 
 from ophelia._files import reactor_column
 
+GAS = r"U(\d+)Gas\(Read\)\[mbar\]"
+LIQUID = r"U(\d+)Liquid\(Read\)\[mbar\]"
+
 
 def log_path(file: Path) -> Path:
     """Path of the '*-pressurelog.txt' that belongs to a pressure data file."""
@@ -44,7 +47,8 @@ def read(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
 
     # Read dataframe, convert time to UTS
     separator = "," if file.suffix.lower() == ".csv" else "\t"
-    df = pl.read_csv(file, separator=separator, infer_schema=False, null_values="").cast(pl.Float64)
+    df = pl.read_csv(file, separator=separator, infer_schema=False, null_values="")
+    df = df.select(pl.col("Time [s]", f"^({GAS}|{LIQUID})$").cast(pl.Float64))
     return df.with_columns((pl.col("Time [s]") + start_uts).alias("Unix Time / s"))
 
 
@@ -52,10 +56,8 @@ def select_reactor(df: pl.DataFrame | None, reactor: int | None) -> pl.DataFrame
     """Get Unix time and pressure readings for one reactor."""
     if df is None:
         return None
-    gas_column = reactor_column(df.columns, r"U(\d+)Gas\(Read\)\[mbar\]", reactor)
-    liquid_column = reactor_column(df.columns, r"U(\d+)Liquid\(Read\)\[mbar\]", reactor)
     return df.select(
         pl.col("Unix Time / s"),
-        pl.col(gas_column).alias("Gas Pressure / mbar"),
-        pl.col(liquid_column).alias("Liquid Pressure / mbar"),
+        pl.col(reactor_column(df.columns, GAS, reactor)).alias("Gas Pressure / mbar"),
+        pl.col(reactor_column(df.columns, LIQUID, reactor)).alias("Liquid Pressure / mbar"),
     )
