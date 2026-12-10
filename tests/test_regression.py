@@ -1,66 +1,67 @@
-"""Run the full pipeline on stored inputs and compare with stored expected outputs."""
+"""Compare the pipeline with the stored output of ophelia 0.1.0 (yadg + dgpost)."""
 
+import json
 import shutil
 import warnings
 from pathlib import Path
 
-import matplotlib as mpl
-
-mpl.use("Agg")
-
 import numpy as np
-import pandas as pd
-import pytest
+import polars as pl
 
-from ophelia import autoanalyze as aa
-from ophelia import autoplot as ap
-from ophelia import auxiliary as aux
+from ophelia import analyse
+from ophelia.dicts import PREF_NAMES
 
-TESTS_DIR = Path(__file__).parent
-REPO_DIR = TESTS_DIR.parent
-DATA_DIR = TESTS_DIR / "data"
+EXAMPLE = Path(__file__).parent / "data" / "example1"
+
+# Values ophelia 0.1.0 used
+OLD_METADATA = {
+    "pH": 3.8,
+    "Reference electrode potential / V": 0.197,
+    "Carbon oxidation state": 4,
+    "Temperature / degC": 20.0,
+    "Catholyte volume / mL": 100.0,
+    "Inlet flow / mL/min": 22.5,
+    "Inlet CO2 fraction": 1.0,
+}
+
+# Old column: (new column, factor)
+COLUMNS = {
+    "Ewe [V]": ("Voltage / V", 1),
+    "I [mA]": ("Current / A", 1e3),
+    "T [°C]": ("Temperature / degC", 1),
+    "T_ambient [°C]": ("Ambient Temperature / degC", 1),
+    "fout [smL/min]": ("Outlet Flow Rate / smL/min", 1),
+    "nin [mol/s]|CO2": ("Inlet CO2 / mol/s", 1),
+}
+# New chemical names
+for old, new in PREF_NAMES.items():
+    COLUMNS[f"fe|{old}"] = (f"Faradaic Efficiency {new} / 1", 1)
+    COLUMNS[f"nout [mol/s]|{old}"] = (f"Outlet Molar Flow {new} / mol/s", 1)
+    COLUMNS[f"xout [%]|{old}"] = (f"Outlet Mole Fraction {new} / 1", 100)
 
 
-def _read_table(xlsx_path: Path) -> pd.DataFrame:
-    """Read a dgpost xlsx table with two header rows into flat, numeric columns."""
-    df = pd.read_excel(xlsx_path, header=[0, 1], index_col=0)
-    df.columns = [a if str(b).startswith("Unnamed") else f"{a}|{b}" for a, b in df.columns]
-    df.index.name = "uts"
-    return df.apply(pd.to_numeric, errors="coerce").astype(float)
+def test_matches_old_pipeline(tmp_path: Path) -> None:
+    """With the old metadata values, results should be the same.
 
+    Excludes resistance and E vs RHE (0.1.0 has a bug)
+    Excludes pressure (0.1.0 dropped milliseconds of start time)
+    Excludes first/last GC rows (no data to interpolate)
+    """
+    folder = tmp_path / "example1"
+    shutil.copytree(EXAMPLE / "input", folder, ignore=shutil.ignore_patterns("*metadata.xlsx", "CatINFO*"))
+    sources = dict.fromkeys(OLD_METADATA, "ophelia 0.1.0")
+    info = {"ophelia_version": "0.1.0", "meta": {"name": None, "values": OLD_METADATA, "sources": sources}}
+    (folder / "ophelia_metadata.json").write_text(json.dumps(info), encoding="utf-8")
 
-@pytest.fixture
-def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Folder laid out like the repo root, set as the working directory."""
-    for name in ["Data", "Output", "Graph_Export", "Recipe/data_for_dgbowl"]:
-        (tmp_path / name).mkdir(parents=True)
-    for name in ["Recipe/yadg", "Recipe/dgpost"]:
-        shutil.copytree(REPO_DIR / name, tmp_path / name)
-    monkeypatch.chdir(tmp_path)
-    return tmp_path
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        gc = analyse(folder)[0].gc
+    expected = pl.read_csv(EXAMPLE / "expected" / "GCdata.csv", infer_schema_length=None)
 
-
-@pytest.mark.parametrize("experiment", ["example1"])
-def test_pipeline(experiment: str, workspace: Path) -> None:
-    """Run pipeline steps on example data in a temp dir, compare output to expected."""
-    input_dir = DATA_DIR / experiment / "input"
-    expected_dir = DATA_DIR / experiment / "expected"
-    shutil.copytree(input_dir, workspace / "Data" / experiment)
-
-    warnings.filterwarnings("ignore", category=UserWarning, module="openpyxl")
-    aux.unzip_and_organize()
-    aux.data_slicer()
-    aa.auto_dgbowl(multi_processing=False, show_log=True, manual_recipe=False, clean_temp_dir=True)
-    ap.dir_make_graph(type="GC", format="png", save_fig=True, path_output="Graph_Export")
-
-    out = workspace / "Output" / experiment
-    for suffix in [".nc", ".electro.xlsx", ".electro.json", ".peis.json", ".GCdata.xlsx"]:
-        assert (out / f"datagram_{experiment}{suffix}").is_file(), f"missing {suffix}"
-    assert list((workspace / "Graph_Export").glob("*.png")), "no GC plot written"
-
-    actual = _read_table(out / f"datagram_{experiment}.GCdata.xlsx")
-    expected = pd.read_csv(expected_dir / "GCdata.csv", index_col="uts")
-    assert list(actual.columns) == list(expected.columns)
-    np.testing.assert_allclose(actual.index, expected.index, rtol=1e-12)
-    for col in expected.columns:
-        np.testing.assert_allclose(actual[col], expected[col], rtol=1e-9, equal_nan=True, err_msg=col)
+    np.testing.assert_allclose(gc["Unix Time / s"], expected["uts"], rtol=0, atol=1e-6)
+    for old, (new, factor) in COLUMNS.items():
+        if old not in expected.columns:
+            continue
+        actual = gc[new].to_numpy()[1:-1] * factor
+        desired = expected[old].cast(pl.Float64, strict=False).to_numpy()[1:-1]
+        np.testing.assert_allclose(actual, desired, rtol=1e-6, atol=1e-15, equal_nan=True, err_msg=old)
