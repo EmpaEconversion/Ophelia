@@ -1,6 +1,7 @@
 """Reads the experiment metadata the analysis needs into a dictionary."""
 
 import json
+import math
 import re
 import warnings
 from pathlib import Path
@@ -59,11 +60,13 @@ def read(file: Path | None) -> Metadata:
     values: dict[str, float] = {}
     sources: dict[str, str] = {}
     for key, default in DEFAULTS.items():
-        value = found.get(key)
+        raw = found.get(key)
+        value = _number(raw)
         if value is None:
             values[key] = default
             sources[key] = "default"
-            warnings.warn(f"{key}: {default} (not found in metadata, using default value)", stacklevel=2)
+            reason = "not found in metadata" if raw is None else f"{raw!r} in metadata is not a number"
+            warnings.warn(f"{key}: {default} ({reason}, using default value)", stacklevel=2)
         else:
             values[key] = value
             sources[key] = source
@@ -74,6 +77,18 @@ def read(file: Path | None) -> Metadata:
         sources=sources,
         jsonld=jsonld,
     )
+
+
+def _number(value: object) -> float | None:
+    """Value as a number, None if missing, NaN or not numeric."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if not isinstance(value, int | float):
+        try:
+            value = float(str(value))
+        except ValueError:
+            return None
+    return None if math.isnan(value) else value
 
 
 def _from_ophelia(doc: dict) -> dict[str, str | float | None]:
