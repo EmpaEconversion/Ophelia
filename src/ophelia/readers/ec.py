@@ -14,18 +14,21 @@ CHARGE_TO_COULOMB = {"C": 1.0, "mA·h": 3.6}
 
 
 def read(files: list[Path], tz: str = "Europe/Zurich") -> pl.DataFrame:
-    """Read and combine electrochemical data."""
-    dfs = [_dt_to_df(extract("eclab.mpr", file, timezone=tz)) for file in files]
+    """Read and combine electrochemical data, skipping empty files."""
+    dfs = [_dt_to_df(extract("eclab.mpr", file, timezone=tz), file) for file in files]
     dfs = [df for df in dfs if not df.is_empty()]
     dfs.sort(key=lambda df: df["Unix Time / s"][0])
     return pl.concat(dfs, how="diagonal_relaxed")
 
 
-def _dt_to_df(dt: xarray.DataTree) -> pl.DataFrame:
-    """Get dataframe with Unix time, voltage, current (+EIS) from datatree."""
+def _dt_to_df(dt: xarray.DataTree, file: Path) -> pl.DataFrame:
+    """Get dataframe with Unix time, voltage, current (+EIS) from datatree, empty if no data points."""
     ds = dt.dataset
-    current = "I" if "I" in ds else "<I>"
-    potential = "Ewe" if "Ewe" in ds else "<Ewe>"
+    if "time" not in ds:  # Empty mpr, yadg extract still gives one row with uts
+        warn(f"Skipping {file.name}: file contains no data points.", stacklevel=3)
+        return pl.DataFrame()
+    current = _first_present(ds, file, "I", "<I>")
+    potential = _first_present(ds, file, "Ewe", "<Ewe>")
     # TODO: just says MB for ModuloBatt. Is there a beter column in mpr?
     technique = json.loads(dt.attrs["original_metadata"])["settings"]["technique"]
     current_ampere = ds[current].to_numpy() * 1e-3
@@ -57,6 +60,15 @@ def _dt_to_df(dt: xarray.DataTree) -> pl.DataFrame:
         dq = current_ampere * np.diff(ds["uts"].to_numpy(), prepend=ds["uts"].to_numpy()[0])
     data["dQ / C"] = dq
     return pl.DataFrame(data)
+
+
+def _first_present(ds: xarray.Dataset | xarray.DataTree, file: Path, *names: str) -> str:
+    """Return the first of names present in ds."""
+    for name in names:
+        if name in ds:
+            return name
+    msg = f"None of {list(names)} found in {file}. Variables present: {list(ds.data_vars)}"
+    raise KeyError(msg)
 
 
 def get_eis_resistances(df: pl.DataFrame) -> pl.DataFrame | None:
