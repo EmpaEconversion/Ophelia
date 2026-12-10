@@ -33,7 +33,7 @@ def find_one(folder: Path, *patterns: str) -> Path:
 
 
 def find_one_optional(folder: Path, *patterns: str) -> Path | None:
-    """Return the first file matching patterns, in order of preference, return None if no matches, or warn for several."""
+    """Return the first file matching patterns, in order of preference, None if no matches, or warn for several."""
     return _find_one(folder, *patterns, required=False)
 
 
