@@ -41,7 +41,7 @@ def read(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
 
     # Read dataframe, convert time to UTS
     separator = "," if file.suffix.lower() == ".csv" else "\t"
-    df = pl.read_csv(file, separator=separator)
+    df = pl.read_csv(file, separator=separator, infer_schema=False, null_values="").cast(pl.Float64)
     return df.with_columns((pl.col("Time [s]") + start_uts).alias("Unix Time / s"))
 
 

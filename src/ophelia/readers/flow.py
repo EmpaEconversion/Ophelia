@@ -5,6 +5,15 @@ from pathlib import Path
 
 import polars as pl
 
+CUSTOM_SCHEMA = {
+    "Unix timestamp": pl.Float64,
+    "Flow": pl.Float64,
+    "Unit of pressure": pl.String,
+    "Measured flow pressure": pl.Float64,
+    "Measured flow temperature": pl.Float64,
+}
+DRYCAL_SCHEMA = {"Time": pl.String, "DryCal smL/min ": pl.Float64}
+
 
 def read(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
     """Read DryCal or custom flow file to Polars dataframe."""
@@ -25,7 +34,7 @@ def _read_custom_flow(file: Path) -> pl.DataFrame:
     Pressure in kPa is converted to standard flow.
     Pressure in mBar is already standard.
     """
-    df = pl.read_csv(file)
+    df = pl.read_csv(file, columns=list(CUSTOM_SCHEMA), schema_overrides=CUSTOM_SCHEMA)
     if unknown_units := set(df["Unit of pressure"].unique()) - {"kPa", "mBar"}:
         msg = f"File {file} contains unknown pressure units: {unknown_units}"
         raise ValueError(msg)
@@ -51,7 +60,7 @@ def _read_drycal_flow(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
     Date is the filename, and time is in the file.
     """
     date = datetime.strptime(file.name[:8], "%Y%m%d")
-    df = pl.read_csv(file, skip_rows=3)
+    df = pl.read_csv(file, skip_rows=3, columns=list(DRYCAL_SCHEMA), schema_overrides=DRYCAL_SCHEMA)
     fmt = "%I:%M:%S %p" if df["Time"][0].strip().endswith(("AM", "PM")) else "%H:%M:%S"
     secs = pl.col("Time").str.strip_chars().str.to_time(fmt).cast(pl.Int64) // 1_000_000_000
     day = (secs.diff().fill_null(0) < -12 * 3600).cum_sum()
