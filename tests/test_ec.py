@@ -8,6 +8,17 @@ import pytest
 from ophelia.readers import ec
 
 EXAMPLE = Path(__file__).parent / "data" / "example1" / "input"
+OCV = Path(__file__).parent / "data" / "ocv" / "test_OCV_C01.mpr"
+
+def test_ocv_without_current_is_zero() -> None:
+    """OCV files record no current, so current and charge are 0."""
+    df = ec.read([OCV])
+
+    assert len(df) == 20
+    assert df["Step Type"].unique().to_list() == ["OCV"]
+    assert df["Current / A"].to_list() == [0.0] * 20
+    assert df["dQ / C"].to_list() == [0.0] * 20
+    assert df["Voltage / V"].is_not_null().all()
 
 
 def test_reads_example_in_time_order() -> None:
