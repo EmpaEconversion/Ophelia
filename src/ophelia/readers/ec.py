@@ -27,11 +27,13 @@ def _dt_to_df(dt: xarray.DataTree, file: Path) -> pl.DataFrame:
     if "time" not in ds:  # Empty mpr, yadg extract still gives one row with uts
         warn(f"Skipping {file.name}: file contains no data points.", stacklevel=3)
         return pl.DataFrame()
-    current = _first_present(ds, file, "I", "<I>")
     potential = _first_present(ds, file, "Ewe", "<Ewe>")
     # TODO: just says MB for ModuloBatt. Is there a beter column in mpr?
     technique = json.loads(dt.attrs["original_metadata"])["settings"]["technique"]
-    current_ampere = ds[current].to_numpy() * 1e-3
+    if technique == "OCV" and not any(name in ds for name in ("I", "<I>")):
+        current_ampere = np.zeros(ds.sizes["uts"])
+    else:
+        current_ampere = ds[_first_present(ds, file, "I", "<I>")].to_numpy() * 1e-3
     data = {
         "Unix Time / s": ds["uts"].to_numpy(),
         "Current / A": current_ampere,
