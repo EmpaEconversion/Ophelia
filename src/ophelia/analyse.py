@@ -42,7 +42,13 @@ def analyse(folder: Path, *, save: bool = False) -> dict[int, CellData]:
         # Get reactor-specific data
         paths_ec = sorted(visible_glob(reactor_folder, "*.mpr"))
         path_lc = find_one_optional(reactor_folder, "*LC-data.xlsx")
-        path_metadata = find_one_optional(reactor_folder, "CatINFO*.xlsx", "*metadata.xlsx")
+        path_metadata = find_one_optional(
+            reactor_folder,
+            "CatINFO*.xlsx",
+            "CatINFO*.json",
+            "ophelia_metadata.json",
+            "*metadata.xlsx",
+        )
 
         df_ec = ec.read(paths_ec)
         df_lc = lc.read(path_lc) if path_lc else None

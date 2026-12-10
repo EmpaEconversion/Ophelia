@@ -30,14 +30,23 @@ class Metadata(NamedTuple):
 
 
 def read(file: Path | None) -> Metadata:
-    """Read a CatINFO xlsx or JSON-LD, or an old-style metadata xlsx, using defaults for missing values."""
+    """Read a CatINFO xlsx or JSON-LD, an old-style metadata xlsx, or a saved ophelia_metadata.json.
+
+    Missing values use defaults.
+    """
     if file is None:
         jsonld = None
         found = {}
     elif file.suffix == ".json":
-        jsonld = json.loads(file.read_text(encoding="utf-8"))
-        found = _from_jsonld(jsonld)
-        source = "CatINFO"
+        doc = json.loads(file.read_text(encoding="utf-8"))
+        if "ophelia_version" in doc:
+            jsonld = None
+            found = _from_ophelia(doc)
+            source = "ophelia metadata"
+        else:
+            jsonld = doc
+            found = _from_jsonld(jsonld)
+            source = "CatINFO"
     elif _is_old_excel(file):
         jsonld = None
         found = _from_old_excel(file)
@@ -65,6 +74,13 @@ def read(file: Path | None) -> Metadata:
         sources=sources,
         jsonld=jsonld,
     )
+
+
+def _from_ophelia(doc: dict) -> dict[str, str | float | None]:
+    """Values from a saved ophelia_metadata.json, leaving out those that were defaults."""
+    meta = doc["meta"]
+    found = {key: value for key, value in meta["values"].items() if meta["sources"].get(key) != "default"}
+    return found | {"Name": meta["name"]}
 
 
 def _from_jsonld(doc: dict) -> dict[str, str | float | None]:
