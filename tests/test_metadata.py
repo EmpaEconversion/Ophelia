@@ -1,5 +1,6 @@
 """Tests for the metadata reader."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -37,3 +38,17 @@ def test_battinfo_excel_with_missing_value_uses_default() -> None:
         "Inlet flow / mL/min": 20,
         "Inlet CO2 fraction": 1.0,
     }
+
+
+@pytest.mark.parametrize("ph", ["nan", float("nan"), "neutral"])
+def test_non_numeric_values(tmp_path: Path, ph: object) -> None:
+    """A file with bad numeric values falls back to the default with a warning."""
+    file = tmp_path / "ophelia_metadata.json"
+    meta = {"name": None, "values": {"pH": ph}, "sources": {"pH": "old metadata xlsx"}}
+    file.write_text(json.dumps({"ophelia_version": "0.2.0", "meta": meta}))
+
+    with pytest.warns(UserWarning, match="pH: 7.0 .* is not a number"):
+        result = metadata.read(file)
+
+    assert result.values["pH"] == 7.0
+    assert result.sources["pH"] == "default"
