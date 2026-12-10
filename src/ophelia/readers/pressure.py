@@ -35,8 +35,11 @@ def read(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
 
     # Get UTS start time
     with log_file.open("r") as f:
-        last_line = f.readlines()[-1]
-    start = datetime.strptime(last_line.split(" Start Graph ")[0], "%m/%d/%Y %H:%M:%S.%f")
+        starts = [line.split(" Start Graph ")[0] for line in f if " Start Graph " in line]
+    if not starts:
+        msg = f"Could not get start time from pressure log file, no 'Start Graph' line in {log_file}"
+        raise ValueError(msg)
+    start = datetime.strptime(starts[-1], "%m/%d/%Y %H:%M:%S.%f")
     start_uts = start.replace(tzinfo=ZoneInfo(tz)).timestamp()
 
     # Read dataframe, convert time to UTS
