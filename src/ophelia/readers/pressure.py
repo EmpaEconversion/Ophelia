@@ -14,7 +14,7 @@ LIQUID = r"U(\d+)Liquid\(Read\)\[mbar\]"
 
 def log_path(file: Path) -> Path:
     """Path of the '*-pressurelog.txt' that belongs to a pressure data file."""
-    return file.with_name(file.stem.replace("-pressure", "-pressurelog.txt"))
+    return file.with_name(file.stem.removesuffix("-pressure") + "-pressurelog.txt")
 
 
 def read(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
