@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import polars as pl
+import pytest
 
 from ophelia import analyse
 from ophelia.dicts import PREF_NAMES
@@ -65,3 +66,16 @@ def test_matches_old_pipeline(tmp_path: Path) -> None:
         actual = gc[new].to_numpy()[1:-1] * factor
         desired = expected[old].cast(pl.Float64, strict=False).to_numpy()[1:-1]
         np.testing.assert_allclose(actual, desired, rtol=1e-6, atol=1e-15, equal_nan=True, err_msg=old)
+
+
+def test_broken_pressure_is_left_out(tmp_path: Path) -> None:
+    """Broken pressure data warns, pipeline continues without pressure data."""
+    folder = tmp_path / "example1"
+    shutil.copytree(EXAMPLE / "input", folder, ignore=shutil.ignore_patterns("*-pressurelog.txt"))
+
+    with pytest.warns(UserWarning, match="PRESSURE DATA LEFT OUT"):
+        data = analyse(folder)[0]
+
+    assert data.pressure is None
+    assert "Gas Pressure / mbar" not in data.gc.columns
+    assert not any("pressure" in p for p in data.inputs)
