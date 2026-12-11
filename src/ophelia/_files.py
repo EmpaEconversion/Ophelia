@@ -55,8 +55,17 @@ def zip_folder(folder: Path, zip_path: Path) -> Path:
     return zip_path
 
 
-def reactor_column(columns: list[str], pattern: str, reactor: int | None) -> str:
-    """Return the column matching pattern for reactor, falling back to the only match."""
+def name_reactor(file: Path) -> int | None:
+    """Reactor number if the filename has exactly one -U<n>- tag, e.g. collection-U5-flow.csv -> 5."""
+    tags = re.findall(r"-U(\d+)(?=-)", file.name)
+    return int(tags[0]) if len(tags) == 1 else None
+
+
+def reactor_column(columns: list[str], pattern: str, reactor: int | None, name_hint: int | None = None) -> str:
+    """Return the column matching pattern for reactor, falling back to the only match.
+
+    For single-reactor runs with several matches, name_hint (from the flow filename) picks the column.
+    """
     found = {int(m.group(1)): c for c in columns if (m := re.fullmatch(pattern, c))}
     if reactor in found:
         return found[reactor]
@@ -64,6 +73,19 @@ def reactor_column(columns: list[str], pattern: str, reactor: int | None) -> str
         column = next(iter(found.values()))
         if reactor is not None:
             warn(f"No column for reactor {reactor}, using {column}", stacklevel=3)
+        elif name_hint is not None and name_hint not in found:
+            warn(
+                f"Flow filename says U{name_hint} but the only column is {column}. Mismatched column is used.",
+                stacklevel=3,
+            )
+        return column
+    if reactor is None and name_hint in found:
+        column = found[name_hint]
+        warn(
+            f"Found columns for several reactors {list(found.values())}, "
+            f"using {column} from -U{name_hint}- in the flow filename",
+            stacklevel=3,
+        )
         return column
     msg = f"Cannot pick a column for reactor {reactor} from {list(found.values())}"
     raise ValueError(msg)

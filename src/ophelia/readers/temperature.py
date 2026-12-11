@@ -16,12 +16,15 @@ def read(file: Path) -> pl.DataFrame:
     return df.select(pl.col("Unix Time / s", f"^{REACTOR}$", AMBIENT).cast(pl.Float64))
 
 
-def select_reactor(df: pl.DataFrame | None, reactor: int | None) -> pl.DataFrame | None:
-    """Select a reactor from the DataFrame."""
+def select_reactor(df: pl.DataFrame | None, reactor: int | None, name_hint: int | None = None) -> pl.DataFrame | None:
+    """Select a reactor from the DataFrame.
+
+    name_hint picks the reactor when a single-reactor run has several in the file.
+    """
     if df is None:
         return None
     return df.select(
         pl.col("Unix Time / s"),
-        pl.col(reactor_column(df.columns, REACTOR, reactor)).alias("Temperature / degC"),
+        pl.col(reactor_column(df.columns, REACTOR, reactor, name_hint)).alias("Temperature / degC"),
         pl.col(AMBIENT).alias("Ambient Temperature / degC"),
     )

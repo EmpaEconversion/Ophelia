@@ -10,7 +10,7 @@ from warnings import warn
 import polars as pl
 
 from ophelia import calculate
-from ophelia._files import extract_zip, find_one, find_one_optional, visible_glob, zip_folder
+from ophelia._files import extract_zip, find_one, find_one_optional, name_reactor, visible_glob, zip_folder
 from ophelia.combine import cut_gc_times, interpolate_on_time
 from ophelia.data import CellData
 from ophelia.readers import ec, flow, gc, lc, metadata, pressure, temperature
@@ -97,8 +97,8 @@ def _analyse_folder(folder: str | Path) -> dict[int, CellData]:
         name = meta.name or (folder.name if reactor is None else f"{folder.name}-U{reactor}")
 
         # Get reactor-specific columns from shared dataframes
-        df_pressure_single = pressure.select_reactor(df_pressure, reactor)
-        df_temperature_single = temperature.select_reactor(df_temperature, reactor)
+        df_pressure_single = pressure.select_reactor(df_pressure, reactor, name_reactor(path_flow))
+        df_temperature_single = temperature.select_reactor(df_temperature, reactor, name_reactor(path_flow))
 
         # Run the analysis for one reactor
         data = analyse_reactor(

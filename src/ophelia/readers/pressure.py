@@ -52,12 +52,15 @@ def read(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
     return df.with_columns((pl.col("Time [s]") + start_uts).alias("Unix Time / s"))
 
 
-def select_reactor(df: pl.DataFrame | None, reactor: int | None) -> pl.DataFrame | None:
-    """Get Unix time and pressure readings for one reactor."""
+def select_reactor(df: pl.DataFrame | None, reactor: int | None, name_hint: int | None = None) -> pl.DataFrame | None:
+    """Get Unix time and pressure readings for one reactor.
+
+    name_hint picks the reactor when a single-reactor run has several in the file.
+    """
     if df is None:
         return None
     return df.select(
         pl.col("Unix Time / s"),
-        pl.col(reactor_column(df.columns, GAS, reactor)).alias("Gas Pressure / mbar"),
-        pl.col(reactor_column(df.columns, LIQUID, reactor)).alias("Liquid Pressure / mbar"),
+        pl.col(reactor_column(df.columns, GAS, reactor, name_hint)).alias("Gas Pressure / mbar"),
+        pl.col(reactor_column(df.columns, LIQUID, reactor, name_hint)).alias("Liquid Pressure / mbar"),
     )
