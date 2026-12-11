@@ -1,9 +1,10 @@
 """Tests for saving and loading analysis results."""
 
 import warnings
-from dataclasses import fields
+from dataclasses import fields, replace
 from pathlib import Path
 
+import openpyxl
 import polars as pl
 import pytest
 
@@ -32,6 +33,23 @@ def test_zip_round_trip(tmp_path: Path) -> None:
             assert original.equals(result), field.name
         else:
             assert original == result, field.name
+
+
+def test_summary_sheets(tmp_path: Path) -> None:
+    """The summary xlsx has a sheet for each table and leaves out LC and EIS if they weren't measured."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        data = analyse(EXAMPLE)[0]
+    replace(data, lc=data.gc).save(tmp_path / "all")
+    replace(data, resistance=None).save(tmp_path / "gc")
+
+    wb = openpyxl.load_workbook(tmp_path / "all" / "summary.xlsx")
+    assert wb.sheetnames == ["GC", "LC", "EIS", "Metadata"]
+    eis = list(wb["EIS"].iter_rows(values_only=True))
+    assert data.resistance is not None
+    assert eis[0] == ("Unix Time / s", "Resistance / ohm")
+    assert [row[1] for row in eis[1:]] == pytest.approx(data.resistance["Resistance / ohm"].to_list())
+    assert openpyxl.load_workbook(tmp_path / "gc" / "summary.xlsx").sheetnames == ["GC", "Metadata"]
 
 
 def test_saved_metadata_reads_as_input(tmp_path: Path) -> None:

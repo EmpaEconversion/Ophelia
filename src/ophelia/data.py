@@ -34,14 +34,13 @@ class CellData:
     inputs: tuple[str, ...] = ()  # input files used, relative to the experiment folder
 
     def save(self, folder: Path) -> None:
-        """Write every table as parquet, GC and LC also as xlsx, the metadata used, and the CatINFO JSON-LD."""
+        """Write tables to parquet, a summary xlsx, the metadata used, and the CatINFO JSON-LD."""
         folder.mkdir(parents=True, exist_ok=True)
         for table in TABLES:
             if (df := getattr(self, table)) is not None:
                 df.write_parquet(folder / f"{table}.cdf.parquet")
-        write_xlsx(self.gc, folder / "GCdata.xlsx", self.meta)
-        if self.lc is not None:
-            write_xlsx(self.lc, folder / "LCdata.xlsx", self.meta)
+        sheets = {"GC": self.gc, "LC": self.lc, "EIS": self.resistance}
+        write_xlsx({name: df for name, df in sheets.items() if df is not None}, folder / "summary.xlsx", self.meta)
         info = {
             "ophelia_version": version("ophelia"),
             "created": datetime.now(UTC).isoformat(timespec="seconds"),
