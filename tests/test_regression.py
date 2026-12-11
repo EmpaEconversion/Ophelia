@@ -34,9 +34,12 @@ COLUMNS = {
     "fout [smL/min]": ("Outlet Flow Rate / smL/min", 1),
     "nin [mol/s]|CO2": ("Inlet CO2 / mol/s", 1),
 }
+# Species that are not reduced from CO2, or contain nitrogen, have no Faradaic efficiency
+NO_FE = {"Ammonia", "CO2", "H2O", "N2", "N2O", "O2"}
 # New chemical names
 for old, new in PREF_NAMES.items():
-    COLUMNS[f"fe|{old}"] = (f"Faradaic Efficiency {new} / 1", 1)
+    if old not in NO_FE:
+        COLUMNS[f"fe|{old}"] = (f"Faradaic Efficiency {new} / 1", 1)
     COLUMNS[f"nout [mol/s]|{old}"] = (f"Outlet Molar Flow {new} / mol/s", 1)
     COLUMNS[f"xout [%]|{old}"] = (f"Outlet Mole Fraction {new} / 1", 100)
 

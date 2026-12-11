@@ -50,7 +50,7 @@ def plot_gc(data: CellData) -> Figure:
         panel(ax, data)
 
     species = _fe_species(data.gc)
-    minor = [s for s in species if s not in MAJOR_PRODUCTS and s != "CO2"]
+    minor = [s for s in species if s not in MAJOR_PRODUCTS]
     plot_fe(axes[-2], data.gc, MAJOR_PRODUCTS, total_label=r"FE$_\mathrm{tot}$ (gas)")
     axes[-2].set_ylim(0, max(100, 1.05 * axes[-2].dataLim.y1))
     plot_fe(axes[-1], data.gc, minor)

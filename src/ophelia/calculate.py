@@ -39,15 +39,17 @@ def molar_rates(df_gc: pl.DataFrame) -> pl.DataFrame:
 def faradaic_efficiency(
     df_gc: pl.DataFrame, meta: Metadata, rate: str = "Outlet Molar Flow {} / mol/s", current: str = "Current / A"
 ) -> pl.DataFrame:
-    """Add the Faradaic Efficiency."""
-    species = [s for s in COMPOSITION if rate.format(s) in df_gc.columns]
-
-    def _fe(s: str) -> pl.Expr:
-        chem = COMPOSITION[s]
-        n_electrons = meta.values["Carbon oxidation state"] * chem["C"] + chem["H"] - 2 * chem["O"]
-        return pl.col(rate.format(s)) * n_electrons * F / -pl.col(current)
-
-    return df_gc.with_columns(_fe(s).alias(f"Faradaic Efficiency {s} / 1") for s in species)
+    """Add the Faradaic Efficiency of each carbon and hydrogen species reduced from the feed."""
+    n_electrons = {
+        s: meta.values["Carbon oxidation state"] * chem["C"] + chem["H"] - 2 * chem["O"]
+        for s, chem in COMPOSITION.items()
+        if not chem["N"]
+    }
+    return df_gc.with_columns(
+        (pl.col(rate.format(s)) * n * F / -pl.col(current)).alias(f"Faradaic Efficiency {s} / 1")
+        for s, n in n_electrons.items()
+        if n > 0 and rate.format(s) in df_gc.columns
+    )
 
 
 def corrected_erhe(df_gc: pl.DataFrame, meta: Metadata) -> pl.DataFrame:
