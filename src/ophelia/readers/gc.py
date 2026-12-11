@@ -37,7 +37,6 @@ _DECODER = msgspec.json.Decoder(_Run)
 
 def read(file: Path) -> pl.DataFrame:
     """Read GCzip data, just getting times and concentrations."""
-    # TODO: Move these changes to upstream yadg extract
     with zipfile.ZipFile(file) as zf:
         filenames = sorted(n for n in zf.namelist() if n.endswith(".fusion-data"))
         rows = [_read_json(zf, name) for name in filenames]
