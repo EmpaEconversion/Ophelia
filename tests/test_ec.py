@@ -1,9 +1,11 @@
 """Tests for the electrochemistry reader."""
 
+import json
 from pathlib import Path
 
 import polars as pl
 import pytest
+import xarray
 
 from ophelia.readers import ec
 
@@ -35,3 +37,32 @@ def test_reads_example_in_time_order() -> None:
     assert eis.select("Frequency / Hz", "Real Impedance / ohm", "Imaginary Impedance / ohm").row(0) == pytest.approx(
         (100003.71, 7.731349, 4.452374)
     )
+
+
+def _looped(times: list[float], charge: list[float], loops: list[int]) -> xarray.DataTree:
+    """Make a CP file with the given loop starts, in the format returned by yadg."""
+    ds = xarray.Dataset(
+        {
+            "time": ("uts", times),
+            "Ewe": ("uts", [-1.0] * len(times)),
+            "I": ("uts", [-1000.0] * len(times)),
+            "(Q-Qo)": ("uts", charge, {"units": "C"}),
+        },
+        coords={"uts": times},
+        attrs={"original_metadata": json.dumps({"settings": {"technique": "CP"}, "loops": loops})},
+    )
+    return xarray.DataTree(ds)
+
+
+def test_charge_of_overlapping_looped_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two techniques in the same loop, charge accumulates in time order and through Q resets."""
+    files = {
+        "01_CP.mpr": _looped([0.0, 1.0, 2.0, 10.0, 11.0, 12.0], [0.0, -1.0, -2.0] * 2, [0, 3, 6]),
+        "02_CP.mpr": _looped([5.0, 6.0, 15.0, 16.0], [0.0, -10.0] * 2, [0, 2, 4]),
+    }
+    monkeypatch.setattr(ec, "extract", lambda _filetype, file, **_kwargs: files[file.name])
+
+    df = ec.calc_charge(ec.read([Path(name) for name in files]))
+
+    assert df["Unix Time / s"].to_list() == [0, 1, 2, 5, 6, 10, 11, 12, 15, 16]
+    assert df["Charge / C"].to_list() == [0, -1, -2, -2, -12, -12, -13, -14, -14, -24]

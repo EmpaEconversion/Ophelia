@@ -26,8 +26,8 @@ def read(files: list[Path], tz: str = "Europe/Zurich") -> pl.DataFrame:
     """Read and combine electrochemical data, skipping empty files."""
     dfs = [_dt_to_df(extract("eclab.mpr", file, timezone=tz), file) for file in files]
     dfs = [df for df in dfs if not df.is_empty()]
-    dfs.sort(key=lambda df: df["Unix Time / s"][0])
-    return pl.concat(dfs, how="diagonal_relaxed")
+    # Files can overlap in time, e.g. looped techniques
+    return pl.concat(dfs, how="diagonal_relaxed").sort("Unix Time / s")
 
 
 def _dt_to_df(dt: xarray.DataTree, file: Path) -> pl.DataFrame:
@@ -38,7 +38,8 @@ def _dt_to_df(dt: xarray.DataTree, file: Path) -> pl.DataFrame:
         return pl.DataFrame()
     potential = _first_present(ds, file, "Ewe", "<Ewe>")
     # TODO: just says MB for ModuloBatt. Is there a beter column in mpr?
-    technique = json.loads(dt.attrs["original_metadata"])["settings"]["technique"]
+    metadata = json.loads(dt.attrs["original_metadata"])
+    technique = metadata["settings"]["technique"]
     if technique == "OCV" and not any(name in ds for name in ("I", "<I>")):
         current_ampere = np.zeros(ds.sizes["uts"])
     else:
@@ -64,11 +65,15 @@ def _dt_to_df(dt: xarray.DataTree, file: Path) -> pl.DataFrame:
                 "Real Impedance / ohm": z * np.cos(phase),
                 "Imaginary Impedance / ohm": z * np.sin(phase),
             }
+    # Q resets to zero at the start of each loop
+    loop_starts = [i for i in metadata.get("loops", []) if i < ds.sizes["uts"]]
     if "(Q-Qo)" in ds:
         q = ds["(Q-Qo)"].to_numpy() * CHARGE_TO_COULOMB[ds["(Q-Qo)"].attrs["units"]]
         dq = np.diff(q, prepend=0.0)
+        dq[loop_starts] = q[loop_starts]
     else:
         dq = current_ampere * np.diff(ds["uts"].to_numpy(), prepend=ds["uts"].to_numpy()[0])
+        dq[loop_starts] = 0.0
     data["dQ / C"] = dq
     return pl.DataFrame(data)
 
