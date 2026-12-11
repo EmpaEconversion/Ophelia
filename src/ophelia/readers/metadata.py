@@ -10,6 +10,9 @@ from typing import NamedTuple
 import openpyxl
 from battinfoconverter_backend import convert_excel_to_jsonld
 
+# openpyxl warns that it ignores drop-down lists in the metadata xlsx
+warnings.filterwarnings("ignore", message="Data Validation extension", module="openpyxl")
+
 DEFAULTS = {
     "pH": 7.0,
     "Reference electrode potential / V": 0.197,
