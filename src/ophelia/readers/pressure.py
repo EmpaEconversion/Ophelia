@@ -32,7 +32,7 @@ def read(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
     if not log_file.exists():
         msg = (
             "Could not find pressure log file. "
-            "'*-pressurelog.txt should be in the same folder as '*-pressure.csv' or '*-pressure.txt'"
+            "'*-pressurelog.txt' should be in the same folder as '*-pressure.csv' or '*-pressure.txt'"
         )
         raise FileNotFoundError(msg)
 

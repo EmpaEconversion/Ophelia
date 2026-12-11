@@ -61,11 +61,15 @@ def _analyse_folder(folder: str | Path) -> dict[int, CellData]:
     # Read shared files
     df_gc = gc.read(path_gc)
     df_flow = flow.read(path_flow)
-    if path_pressure:
-        df_pressure = pressure.read(path_pressure)
-    else:
+    df_pressure = None
+    if not path_pressure:
         warn("No pressure measurement file found.", stacklevel=2)
-        df_pressure = None
+    else:
+        try:
+            df_pressure = pressure.read(path_pressure)
+        except (OSError, ValueError, pl.exceptions.PolarsError) as e:
+            warn(f"PRESSURE DATA LEFT OUT, could not read {path_pressure.name}: {e}", stacklevel=2)
+            path_pressure = None
     if path_temperature:
         df_temperature = temperature.read(path_temperature)
     else:
