@@ -1,14 +1,38 @@
 """Reads gas chromatography into a dataframe."""
 
-import json
 import zipfile
 from datetime import datetime
 from pathlib import Path
 from warnings import warn
 
+import msgspec
 import polars as pl
 
 from ophelia.dicts import PREF_NAMES
+
+
+# Layout of a .fusion-data JSON
+# JSON load reads everything, but there's a lot of GC data we don't need
+# msgspec can skips fields not listed (e.g. chromatograms)
+class _Peak(msgspec.Struct):
+    label: str | None = None
+    concentration: float | None = None
+
+
+class _Analysis(msgspec.Struct):
+    peaks: list[_Peak] = []
+
+
+class _Detector(msgspec.Struct):
+    analysis: _Analysis = msgspec.field(default_factory=_Analysis)
+
+
+class _Run(msgspec.Struct):
+    timestamp: str = msgspec.field(name="runTimeStamp")
+    detectors: dict[str, _Detector]
+
+
+_DECODER = msgspec.json.Decoder(_Run)
 
 
 def read(file: Path) -> pl.DataFrame:
@@ -31,10 +55,10 @@ def read(file: Path) -> pl.DataFrame:
 
 
 def _read_json(zf: zipfile.ZipFile, name: str) -> dict:
-    doc = json.loads(zf.read(name))
-    row = {"Unix Time / s": datetime.fromisoformat(doc["runTimeStamp"]).timestamp()}
-    for detector in sorted(doc["detectors"]):
-        for peak in doc["detectors"][detector].get("analysis", {}).get("peaks", []):
-            if "label" in peak:
-                row[peak["label"]] = peak.get("concentration")
+    run = _DECODER.decode(zf.read(name))
+    row = {"Unix Time / s": datetime.fromisoformat(run.timestamp).timestamp()}
+    for detector in sorted(run.detectors):
+        for peak in run.detectors[detector].analysis.peaks:
+            if peak.label is not None:
+                row[peak.label] = peak.concentration
     return row
