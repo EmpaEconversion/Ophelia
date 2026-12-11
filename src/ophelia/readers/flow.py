@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from pathlib import Path
+from warnings import warn
 
 import polars as pl
 
@@ -15,7 +16,14 @@ CUSTOM_SCHEMA = {
 DRYCAL_SCHEMA = {"Time": pl.String, "DryCal smL/min ": pl.Float64}
 
 
-def read(file: Path, tz: str = "Europe/Zurich") -> pl.DataFrame:
+def read(files: list[Path], tz: str = "Europe/Zurich") -> pl.DataFrame:
+    """Read and combine flow files in time order."""
+    if len(files) > 1:
+        warn(f"Combining {len(files)} flow files: {', '.join(f.name for f in files)}", stacklevel=2)
+    return pl.concat([_read_file(file, tz=tz) for file in files]).sort("Unix Time / s")
+
+
+def _read_file(file: Path, tz: str) -> pl.DataFrame:
     """Read DryCal or custom flow file to Polars dataframe."""
     if _is_drycal(file):
         return _read_drycal_flow(file, tz=tz)

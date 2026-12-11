@@ -54,13 +54,16 @@ def _analyse_folder(folder: str | Path) -> dict[int, CellData]:
 
     # Find shared files
     path_gc = find_one(folder, "*-GC.zip")
-    path_flow = find_one(folder, "*flow.csv")
+    paths_flow = sorted(visible_glob(folder, "*flow.csv"))
+    if not paths_flow:
+        msg = f"No file matching *flow.csv in {folder}"
+        raise FileNotFoundError(msg)
     path_pressure = find_one_optional(folder, "*-pressure.csv", "*-pressure.txt")
     path_temperature = find_one_optional(folder, "*-temperature.csv")
 
     # Read shared files
     df_gc = gc.read(path_gc)
-    df_flow = flow.read(path_flow)
+    df_flow = flow.read(paths_flow)
     df_pressure = None
     if not path_pressure:
         warn("No pressure measurement file found.", stacklevel=2)
@@ -75,6 +78,10 @@ def _analyse_folder(folder: str | Path) -> dict[int, CellData]:
     else:
         warn("No temperature measurement file found, fixed value from metadata will be used.", stacklevel=2)
         df_temperature = None
+
+    # Reactor number from the flow filenames, if they all agree
+    flow_reactors = {name_reactor(path) for path in paths_flow}
+    name_hint = flow_reactors.pop() if len(flow_reactors) == 1 else None
 
     # Analyse each reactor
     gc_cycle = _gc_reactors(path_gc)
@@ -97,8 +104,8 @@ def _analyse_folder(folder: str | Path) -> dict[int, CellData]:
         name = meta.name or (folder.name if reactor is None else f"{folder.name}-U{reactor}")
 
         # Get reactor-specific columns from shared dataframes
-        df_pressure_single = pressure.select_reactor(df_pressure, reactor, name_reactor(path_flow))
-        df_temperature_single = temperature.select_reactor(df_temperature, reactor, name_reactor(path_flow))
+        df_pressure_single = pressure.select_reactor(df_pressure, reactor, name_hint)
+        df_temperature_single = temperature.select_reactor(df_temperature, reactor, name_hint)
 
         # Run the analysis for one reactor
         data = analyse_reactor(
@@ -112,7 +119,7 @@ def _analyse_folder(folder: str | Path) -> dict[int, CellData]:
             reactor=reactor,
             name=name,
         )
-        inputs = [path_gc, path_flow, path_pressure, path_temperature, *paths_ec, path_lc, path_metadata]
+        inputs = [path_gc, *paths_flow, path_pressure, path_temperature, *paths_ec, path_lc, path_metadata]
         if path_pressure:
             inputs.append(pressure.log_path(path_pressure))
         results[reactor or 0] = replace(data, inputs=tuple(p.relative_to(folder).as_posix() for p in inputs if p))
