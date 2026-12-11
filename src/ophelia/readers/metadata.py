@@ -48,9 +48,9 @@ def read(file: Path | None) -> Metadata:
             jsonld = doc
             found = _from_jsonld(jsonld)
             source = "CatINFO"
-    elif _is_old_excel(file):
+    elif (rows := _old_excel_rows(file)) is not None:
         jsonld = None
-        found = _from_old_excel(file)
+        found = _from_old_excel(rows)
         source = "old metadata xlsx"
     else:
         jsonld = convert_excel_to_jsonld(file)
@@ -150,22 +150,22 @@ def _property(node: dict | None, type_: str, unit: str) -> float | None:
     return None
 
 
-def _is_old_excel(file: Path) -> bool:
-    """Old metadata files have a 'Metadata' sheet whose header includes an 'OpenBis code' column."""
+def _old_excel_rows(file: Path) -> list[tuple] | None:
+    """Rows of the 'Metadata' sheet if its header has an 'OpenBis code' column, else None."""
     wb = openpyxl.load_workbook(file, read_only=True)
     try:
         if "Metadata" not in wb.sheetnames:
-            return False
-        return "OpenBis code" in next(wb["Metadata"].iter_rows(max_row=1, values_only=True), ())
+            return None
+        rows = list(wb["Metadata"].iter_rows(values_only=True))
     finally:
         wb.close()
+    return rows if rows and "OpenBis code" in rows[0] else None
 
 
-def _from_old_excel(file: Path) -> dict[str, str | float | None]:
-    rows = openpyxl.load_workbook(file, read_only=True)["Metadata"].iter_rows(values_only=True)
-    header = next(rows)
+def _from_old_excel(rows: list[tuple]) -> dict[str, str | float | None]:
+    header = rows[0]
     name_col, value_col = header.index("Metadata"), header.index("Value")
-    values = {str(row[name_col]).strip(): row[value_col] for row in rows if row[name_col] is not None}
+    values = {str(row[name_col]).strip(): row[value_col] for row in rows[1:] if row[name_col] is not None}
 
     reaction = {"Carbon dioxide reduction": 4, "Carbon monoxide reduction": 2}
     gas = re.search(
