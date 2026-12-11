@@ -11,7 +11,7 @@ import polars as pl
 
 from ophelia import calculate
 from ophelia._files import extract_zip, find_one, find_one_optional, name_reactor, visible_glob, zip_folder
-from ophelia.combine import cut_gc_times, interpolate_on_time
+from ophelia.combine import add_resistance, cut_gc_times, interpolate_on_time
 from ophelia.data import CellData
 from ophelia.readers import ec, flow, gc, lc, metadata, pressure, temperature
 
@@ -156,14 +156,10 @@ def analyse_reactor(
     df_ec = ec.calc_charge(df_ec)
 
     # Interpolate everything onto GC times
-    df_gc = interpolate_on_time(
-        df_gc,
-        df_ec.drop("Frequency / Hz", "Real Impedance / ohm", "Imaginary Impedance / ohm", strict=False),
-        df_resistance,
-        df_flow,
-        df_pressure,
-        df_temperature,
-    )
+    df_ec_interp = df_ec.drop("Frequency / Hz", "Real Impedance / ohm", "Imaginary Impedance / ohm", strict=False)
+    df_gc = interpolate_on_time(df_gc, df_ec_interp)
+    df_gc = add_resistance(df_gc, df_resistance)
+    df_gc = interpolate_on_time(df_gc, df_flow, df_pressure, df_temperature)
 
     # Calculate new quantities
     df_gc = calculate.ensure_temperature(df_gc, meta)
@@ -175,14 +171,9 @@ def analyse_reactor(
     # If LC exists, do similar thing
     if df_lc is not None:
         # Interpolate everything onto LC times
-        df_lc = interpolate_on_time(
-            df_lc,
-            df_ec.drop("Frequency / Hz", "Real Impedance / ohm", "Imaginary Impedance / ohm", strict=False),
-            df_resistance,
-            df_flow,
-            df_pressure,
-            df_temperature,
-        )
+        df_lc = interpolate_on_time(df_lc, df_ec_interp)
+        df_lc = add_resistance(df_lc, df_resistance)
+        df_lc = interpolate_on_time(df_lc, df_flow, df_pressure, df_temperature)
 
         # Calculate new quantities
         df_lc = calculate.ensure_temperature(df_lc, meta)

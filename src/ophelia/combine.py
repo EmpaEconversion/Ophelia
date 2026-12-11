@@ -1,5 +1,7 @@
 """Functions for combining dataframes into one."""
 
+from warnings import warn
+
 import numpy as np
 import polars as pl
 
@@ -46,3 +48,21 @@ def interpolate_on_time(df_gc: pl.DataFrame, *dfs: pl.DataFrame | None) -> pl.Da
             else:
                 df_gc = df_gc.join_asof(col, on="Unix Time / s", strategy="backward")
     return df_gc
+
+
+def add_resistance(df: pl.DataFrame, df_resistance: pl.DataFrame | None) -> pl.DataFrame:
+    """Interpolate resistance onto df, keep constant and warn outside interp range."""
+    if df_resistance is None:
+        return df
+    time = df["Unix Time / s"].to_numpy()
+    eis_time = df_resistance["Unix Time / s"].to_numpy()
+    values = np.interp(time, eis_time, df_resistance["Resistance / ohm"].to_numpy())
+    outside = (time < eis_time[0]) | (time > eis_time[-1])
+    # Only warn about rows that have electrochemical data to correct
+    if n := (outside & df["Current / A"].is_not_null().to_numpy()).sum():
+        warn(
+            f"{n} of {len(df)} injections are before the first or after the last EIS, "
+            "using the nearest resistance to correct their potential",
+            stacklevel=2,
+        )
+    return df.with_columns(pl.Series("Resistance / ohm", values))
