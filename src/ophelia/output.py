@@ -17,7 +17,7 @@ def write_xlsx(df: pl.DataFrame, path: Path, meta: Metadata) -> None:
     The Data sheet has merged quantity names on row 1 and species or column names on row 2.
     """
     headers = [_split_header(column) for column in df.columns]
-    with xlsxwriter.Workbook(path) as wb:
+    with xlsxwriter.Workbook(path, {"in_memory": True}) as wb:
         ws = wb.add_worksheet("Data")
         header_format = wb.add_format({"bold": True, "align": "center", "bottom": 1})
         ws.write_row(1, 0, [species or quantity for quantity, species in headers], header_format)
