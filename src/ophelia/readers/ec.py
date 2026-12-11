@@ -1,6 +1,7 @@
 """Reads electrochemical data into a dataframe."""
 
 import json
+import logging
 from pathlib import Path
 from warnings import warn
 
@@ -11,6 +12,14 @@ from yadg.extractors import extract
 
 # yadg unit conversion
 CHARGE_TO_COULOMB = {"C": 1.0, "mA·h": 3.6}
+
+
+def _not_phase_zwe_ce(record: logging.LogRecord) -> bool:
+    """Filter for yadg warning about ambiguous EIS column."""
+    return not record.getMessage().startswith("Ambiguous column ID 430 (174)")
+
+
+logging.getLogger("yadg.extractors.eclab.mpr").addFilter(_not_phase_zwe_ce)
 
 
 def read(files: list[Path], tz: str = "Europe/Zurich") -> pl.DataFrame:
