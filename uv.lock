@@ -926,7 +926,7 @@ requires-dist = [
     { name = "pytz", specifier = ">=2026.6" },
     { name = "xarray", specifier = ">=2026.12" },
     { name = "xlsxwriter", specifier = ">=3.3.5" },
-    { name = "yadg", specifier = "==7.0.1" },
+    { name = "yadg", git = "https://github.com/g-kimbell/yadg?branch=ophelia" },
 ]
 
 [package.metadata.requires-dev]
@@ -1756,8 +1756,8 @@ wheels = [
 
 [[package]]
 name = "yadg"
-version = "7.0.1"
-source = { registry = "https://pypi.org/simple" }
+version = "0.0.1"
+source = { git = "https://github.com/g-kimbell/yadg?branch=ophelia#f42d531dc1af164d9660cfd65df410fd5e6cd453" }
 dependencies = [
     { name = "babel" },
     { name = "dgbowl-schemas" },
@@ -1774,8 +1774,4 @@ dependencies = [
     { name = "tzlocal" },
     { name = "uncertainties" },
     { name = "xarray" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/7b/ef/fedd625c671adb4e77394beb85dc239d7f8b82e9c06ef22d2e3e94b3648e/yadg-7.0.1.tar.gz", hash = "sha256:61049f4ca7f5f9a444e022a17cad2697d6a4fe8a7eb97420b3f1ad6b695e2ea3", size = 95777, upload-time = "2026-08-14T17:37:20.195Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/82/04/00acd479b1fee4fd2e32d7a1762844fa05e90ed0b9ddc84f393e3f952a95/yadg-7.0.1-py3-none-any.whl", hash = "sha256:fd568408f445de464ccba261cbcf0f167634f668da84170cf5e4a6eeb5073d7b", size = 114419, upload-time = "2026-08-14T17:37:18.782Z" },
 ]

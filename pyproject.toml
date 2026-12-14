@@ -17,7 +17,7 @@ dependencies = [
     "pytz>=2026.6",
     "xarray>=2026.12",
     "xlsxwriter>=3.3.5",
-    "yadg==7.0.1",
+    "yadg",
 ]
 
 [build-system]
@@ -66,3 +66,6 @@ fix = true
     "S101",    # Asserts allowed in tests
     "PT011",   # Allow just checking for ValueError without match
 ]
+
+[tool.uv.sources]
+yadg = { git = "https://github.com/g-kimbell/yadg", branch = "ophelia" }
