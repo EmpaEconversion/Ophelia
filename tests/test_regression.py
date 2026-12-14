@@ -2,14 +2,13 @@
 
 import json
 import shutil
-import warnings
 from pathlib import Path
 
 import numpy as np
 import polars as pl
 import pytest
 
-from ophelia import analyse
+from ophelia import OpheliaWarning, analyse
 from ophelia.dicts import PREF_NAMES
 
 EXAMPLE = Path(__file__).parent / "data" / "example1"
@@ -58,9 +57,7 @@ def test_matches_old_pipeline(tmp_path: Path) -> None:
     info = {"ophelia_version": "0.1.0", "meta": {"values": OLD_METADATA, "sources": sources}}
     (folder / "ophelia_metadata.json").write_text(json.dumps(info), encoding="utf-8")
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        gc = analyse(folder)[0].gc
+    gc = analyse(folder)[0].gc
     expected = pl.read_csv(EXAMPLE / "expected" / "GCdata.csv", infer_schema_length=None)
 
     np.testing.assert_allclose(gc["Unix Time / s"], expected["uts"], rtol=0, atol=1e-6)
@@ -77,7 +74,7 @@ def test_broken_pressure_is_left_out(tmp_path: Path) -> None:
     folder = tmp_path / "example1"
     shutil.copytree(EXAMPLE / "input", folder, ignore=shutil.ignore_patterns("*-pressurelog.txt"))
 
-    with pytest.warns(UserWarning, match="PRESSURE DATA LEFT OUT"):
+    with pytest.warns(OpheliaWarning, match="PRESSURE DATA LEFT OUT"):
         data = analyse(folder)[0]
 
     assert data.pressure is None

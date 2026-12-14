@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from ophelia import OpheliaWarning
 from ophelia.readers import flow
 
 DATA = Path(__file__).parent / "data"
@@ -45,7 +46,7 @@ def test_several_files_combined(tmp_path: Path) -> None:
     later.write_text(header + "300,12.0,mBar,963,33\n400,13.0,mBar,963,33\n")
     earlier.write_text(header + "100,10.0,mBar,963,33\n200,11.0,mBar,963,33\n")
 
-    with pytest.warns(UserWarning, match="Combining 2 flow files"):
+    with pytest.warns(OpheliaWarning, match="Combining 2 flow files"):
         df = flow.read([later, earlier])
 
     assert df["Unix Time / s"].to_list() == [100.0, 200.0, 300.0, 400.0]

@@ -10,6 +10,7 @@ import polars as pl
 
 from ophelia._files import name_reactors
 from ophelia.dicts import PREF_NAMES
+from ophelia.errors import OpheliaWarning
 
 
 # Layout of a .fusion-data JSON
@@ -44,7 +45,7 @@ def read(file: Path) -> pl.DataFrame:
     df = pl.from_dicts(rows, infer_schema_length=None)
     labels = [s for s in PREF_NAMES if s in df]
     if unknown := set(df.columns) - set(PREF_NAMES) - {"Unix Time / s"}:
-        warn(f"Ignoring GC species not in PREF_NAMES: {sorted(unknown)}", stacklevel=2)
+        warn(f"Ignoring GC species not in PREF_NAMES: {sorted(unknown)}", category=OpheliaWarning, stacklevel=2)
     return df.select(
         "Unix Time / s",
         *[

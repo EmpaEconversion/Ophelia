@@ -5,6 +5,8 @@ from warnings import warn
 import numpy as np
 import polars as pl
 
+from ophelia.errors import OpheliaWarning
+
 
 def cut_gc_times(
     df_gc: pl.DataFrame,
@@ -63,6 +65,7 @@ def add_resistance(df: pl.DataFrame, df_resistance: pl.DataFrame | None) -> pl.D
         warn(
             f"{n} of {len(df)} injections are before the first or after the last EIS, "
             "using the nearest resistance to correct their potential",
+            category=OpheliaWarning,
             stacklevel=2,
         )
     return df.with_columns(pl.Series("Resistance / ohm", values))

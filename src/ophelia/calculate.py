@@ -6,6 +6,7 @@ import numpy as np
 import polars as pl
 
 from ophelia.dicts import COMPOSITION, FEEDS
+from ophelia.errors import OpheliaWarning
 from ophelia.readers.metadata import Metadata
 
 F = 96485.3321  # A / mol
@@ -33,12 +34,17 @@ def check_feed(df_gc: pl.DataFrame, meta: Metadata) -> None:
     median: dict[str, float] = {s: df_gc.select(pl.col(c).median()).item() or 0.0 for s, c in columns.items()}
     for other in FEEDS:
         if other != feed and median.get(other, 0) > 0.5:
-            warn(f"GC outlet is {median[other]:.0%} {other} but the feed is {feed}, check the metadata", stacklevel=2)
+            warn(
+                f"GC outlet is {median[other]:.0%} {other} but the feed is {feed}, check the metadata",
+                category=OpheliaWarning,
+                stacklevel=2,
+            )
     # The GC reports about 0 for species it doesn't quantify
     if 0.01 < median.get(feed, 0) < 0.7 * fraction:
         warn(
             f"GC outlet {feed} is {median[feed]:.2f} but the inlet {feed} fraction is {fraction}, "
             "check the metadata if the feed was diluted",
+            category=OpheliaWarning,
             stacklevel=2,
         )
 
@@ -76,7 +82,7 @@ def corrected_erhe(df_gc: pl.DataFrame, meta: Metadata) -> pl.DataFrame:
     if "Resistance / ohm" in df_gc.columns:
         potential = potential - pl.col("Current / A") * pl.col("Resistance / ohm")
     else:
-        warn("No EIS resistance, Potential vs RHE is not iR corrected", stacklevel=2)
+        warn("No EIS resistance, Potential vs RHE is not iR corrected", category=OpheliaWarning, stacklevel=2)
     return df_gc.with_columns(potential.alias("Potential vs RHE / V"))
 
 

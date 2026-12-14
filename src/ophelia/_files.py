@@ -5,6 +5,8 @@ import zipfile
 from pathlib import Path
 from warnings import warn
 
+from ophelia.errors import OpheliaWarning
+
 
 def visible_glob(folder: str | Path, pattern: str) -> list[Path]:
     """Return Path.glob skipping anything starting with '.' or Office's '~$' lock-file prefix."""
@@ -21,7 +23,11 @@ def _find_one(folder: Path, *patterns: str, required: bool = True) -> Path | Non
             raise FileNotFoundError(msg)
         return None
     if len(matches) > 1:
-        warn(f"Found {len(matches)} files matching {', '.join(patterns)}, using {matches[0].name}", stacklevel=2)
+        warn(
+            f"Found {len(matches)} files matching {', '.join(patterns)}, using {matches[0].name}",
+            category=OpheliaWarning,
+            stacklevel=2,
+        )
     return matches[0]
 
 
@@ -77,10 +83,11 @@ def reactor_column(columns: list[str], pattern: str, reactor: int | None, name_h
     if len(found) == 1:
         column = next(iter(found.values()))
         if reactor is not None:
-            warn(f"No column for reactor {reactor}, using {column}", stacklevel=3)
+            warn(f"No column for reactor {reactor}, using {column}", category=OpheliaWarning, stacklevel=3)
         elif name_hint is not None and name_hint not in found:
             warn(
                 f"Flow filename says U{name_hint} but the only column is {column}. Mismatched column is used.",
+                category=OpheliaWarning,
                 stacklevel=3,
             )
         return column
@@ -89,6 +96,7 @@ def reactor_column(columns: list[str], pattern: str, reactor: int | None, name_h
         warn(
             f"Found columns for several reactors {list(found.values())}, "
             f"using {column} from -U{name_hint}- in the flow filename",
+            category=OpheliaWarning,
             stacklevel=3,
         )
         return column

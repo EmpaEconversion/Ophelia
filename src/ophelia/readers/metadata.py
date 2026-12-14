@@ -12,6 +12,7 @@ import openpyxl
 from battinfoconverter_backend import convert_excel_to_jsonld
 
 from ophelia.dicts import FEEDS
+from ophelia.errors import OpheliaWarning
 
 # openpyxl warns that it ignores drop-down lists in the metadata xlsx
 warnings.filterwarnings("ignore", message="Data Validation extension", module="openpyxl")
@@ -94,7 +95,9 @@ def read(file: Path | None) -> Metadata:
             values[key], sources[key] = default, "default"
             if default is not None:
                 reason = "not found in metadata" if raw is None else f"{raw!r} in metadata is not {expected}"
-                warnings.warn(f"{key}: {default} ({reason}, using default value)", stacklevel=2)
+                warnings.warn(
+                    f"{key}: {default} ({reason}, using default value)", category=OpheliaWarning, stacklevel=2
+                )
         else:
             values[key], sources[key] = value, source
             print(f"{key}: {value} (from {source})")
@@ -221,7 +224,9 @@ def _from_old_excel(rows: list[tuple]) -> dict[str, str | float | None]:
     feed = REACTIONS.get(str(reaction)) or next(iter(gas_feeds), None)
     if gas_feeds and gas_feeds != [feed]:
         warnings.warn(
-            f"Cathode reaction is {reaction} but the gas mixture is {gas}, using {feed} as feed", stacklevel=3
+            f"Cathode reaction is {reaction} but the gas mixture is {gas}, using {feed} as feed",
+            category=OpheliaWarning,
+            stacklevel=3,
         )
     return {
         "Name": values.get("Experiment name"),

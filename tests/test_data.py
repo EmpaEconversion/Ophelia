@@ -1,6 +1,5 @@
 """Tests for saving and loading analysis results."""
 
-import warnings
 from dataclasses import fields, replace
 from pathlib import Path
 
@@ -8,6 +7,7 @@ import openpyxl
 import polars as pl
 import pytest
 
+from ophelia import OpheliaWarning
 from ophelia._files import zip_folder
 from ophelia.analysis import analyse
 from ophelia.data import CellData, load
@@ -19,9 +19,7 @@ EXAMPLE = Path(__file__).parent / "data" / "example1" / "input"
 def test_zip_round_trip(tmp_path: Path) -> None:
     """A zipped experiment saved as a zip loads back unchanged, with every input file recorded."""
     zip_input = zip_folder(EXAMPLE, tmp_path / "experiment.zip")
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        data = analyse(zip_input, save="zip")[0]
+    data = analyse(zip_input, save="zip")[0]
     loaded = load(tmp_path / "experiment-output.zip")[0]
 
     assert len([f for f in data.inputs if f.endswith(".mpr")]) == 20
@@ -37,9 +35,7 @@ def test_zip_round_trip(tmp_path: Path) -> None:
 
 def test_summary_sheets(tmp_path: Path) -> None:
     """The summary xlsx has a sheet for each table and leaves out LC and EIS if they weren't measured."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        data = analyse(EXAMPLE)[0]
+    data = analyse(EXAMPLE)[0]
     replace(data, lc=data.gc).save(tmp_path / "all")
     replace(data, resistance=None).save(tmp_path / "gc")
 
@@ -54,12 +50,10 @@ def test_summary_sheets(tmp_path: Path) -> None:
 
 def test_saved_metadata_reads_as_input(tmp_path: Path) -> None:
     """A saved ophelia_metadata.json gives the same values, and values that were defaults stay defaults."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        data = analyse(EXAMPLE)[0]
+    data = analyse(EXAMPLE)[0]
     data.save(tmp_path)
 
-    with pytest.warns(UserWarning, match="Reference electrode potential"):
+    with pytest.warns(OpheliaWarning, match="Reference electrode potential"):
         meta = metadata.read(tmp_path / "ophelia_metadata.json")
 
     assert meta.values == data.meta.values

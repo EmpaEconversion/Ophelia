@@ -13,6 +13,7 @@ from ophelia import calculate
 from ophelia._files import extract_zip, zip_folder
 from ophelia.combine import add_resistance, cut_gc_times, interpolate_on_time
 from ophelia.data import CellData
+from ophelia.errors import OpheliaWarning
 from ophelia.plan import plan
 from ophelia.readers import ec, flow, gc, lc, metadata, pressure, temperature
 
@@ -89,19 +90,23 @@ def _analyse_folder(folder: str | Path) -> dict[int, CellData]:
 def _read_pressure(path: Path | None) -> pl.DataFrame | None:
     """Read the pressure file, or warn and return None if it is missing or unreadable."""
     if path is None:
-        warn("No pressure measurement file found.", stacklevel=2)
+        warn("No pressure measurement file found.", category=OpheliaWarning, stacklevel=2)
         return None
     try:
         return pressure.read(path)
     except (OSError, ValueError, pl.exceptions.PolarsError) as e:
-        warn(f"PRESSURE DATA LEFT OUT, could not read {path.name}: {e}", stacklevel=2)
+        warn(f"PRESSURE DATA LEFT OUT, could not read {path.name}: {e}", category=OpheliaWarning, stacklevel=2)
         return None
 
 
 def _read_temperature(path: Path | None) -> pl.DataFrame | None:
     """Read the temperature file, or warn and return None if it is missing."""
     if path is None:
-        warn("No temperature measurement file found, fixed value from metadata will be used.", stacklevel=2)
+        warn(
+            "No temperature measurement file found, fixed value from metadata will be used.",
+            category=OpheliaWarning,
+            stacklevel=2,
+        )
         return None
     return temperature.read(path)
 

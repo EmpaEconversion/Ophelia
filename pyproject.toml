@@ -32,6 +32,13 @@ dev = [
     "ruff>=0.17.6",
 ]
 
+[tool.pytest.ini_options]
+filterwarnings = [
+    # Expected from the example data
+    "ignore::ophelia.errors.OpheliaWarning",
+    "ignore:Data Validation extension:UserWarning:openpyxl",
+]
+
 [tool.ruff]
 line-length = 120
 lint.select = ["ALL"]

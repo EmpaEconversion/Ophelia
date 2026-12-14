@@ -7,6 +7,8 @@ from warnings import warn
 
 import polars as pl
 
+from ophelia.errors import OpheliaWarning
+
 CUSTOM_SCHEMA = {
     "Unix timestamp": pl.Float64,
     "Flow": pl.Float64,
@@ -20,7 +22,11 @@ DRYCAL_SCHEMA = {"Time": pl.String, "DryCal smL/min ": pl.Float64}
 def read(files: Sequence[Path], tz: str = "Europe/Zurich") -> pl.DataFrame:
     """Read and combine flow files in time order."""
     if len(files) > 1:
-        warn(f"Combining {len(files)} flow files: {', '.join(f.name for f in files)}", stacklevel=2)
+        warn(
+            f"Combining {len(files)} flow files: {', '.join(f.name for f in files)}",
+            category=OpheliaWarning,
+            stacklevel=2,
+        )
     return pl.concat([_read_file(file, tz=tz) for file in files]).sort("Unix Time / s")
 
 

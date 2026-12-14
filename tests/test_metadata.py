@@ -1,12 +1,12 @@
 """Tests for the metadata reader."""
 
 import json
-import warnings
 from pathlib import Path
 
 import openpyxl
 import pytest
 
+from ophelia import OpheliaWarning
 from ophelia.readers import metadata
 
 EXAMPLE = Path(__file__).parent / "data" / "example1" / "input"
@@ -30,7 +30,7 @@ def test_old_excel() -> None:
 
 def test_battinfo_excel_with_missing_value_uses_default() -> None:
     """The template has no reference potential, so it falls back to the default with a warning."""
-    with pytest.warns(UserWarning, match="Reference electrode potential"):
+    with pytest.warns(OpheliaWarning, match="Reference electrode potential"):
         result = metadata.read(EXAMPLE / "CatINFO_electrolysis_v0.2.1.xlsx")
 
     assert result.sources["Reference electrode potential / V"] == "default"
@@ -53,7 +53,7 @@ def test_non_numeric_values(tmp_path: Path, ph: object) -> None:
     meta = {"name": None, "values": {"pH": ph}, "sources": {"pH": "old metadata xlsx"}}
     file.write_text(json.dumps({"ophelia_version": "0.2.0", "meta": meta}))
 
-    with pytest.warns(UserWarning, match="pH: 7.0 .* is not a number"):
+    with pytest.warns(OpheliaWarning, match="pH: 7.0 .* is not a number"):
         result = metadata.read(file)
 
     assert result.values["pH"] == 7.0
@@ -73,11 +73,7 @@ def _old_excel(path: Path, reaction: str, gas: str) -> Path:
 
 def test_old_excel_feed_and_fraction(tmp_path: Path) -> None:
     """The feed comes from the reaction and its fraction from the gas mixture."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        result = metadata.read(
-            _old_excel(tmp_path / "metadata.xlsx", "Carbon monoxide reduction", "[CO, 0.5], [Ar, 0.5]")
-        )
+    result = metadata.read(_old_excel(tmp_path / "metadata.xlsx", "Carbon monoxide reduction", "[CO, 0.5], [Ar, 0.5]"))
 
     assert result.values["Feed"] == "CO"
     assert result.values["Inlet feed fraction"] == 0.5
@@ -87,7 +83,7 @@ def test_old_excel_gas_contradicts_reaction(tmp_path: Path) -> None:
     """Reaction takes priority over gas mixture and warns on conflict."""
     file = _old_excel(tmp_path / "metadata.xlsx", "Carbon monoxide reduction", "[CO2, 1]")
 
-    with pytest.warns(UserWarning, match="Cathode reaction is Carbon monoxide reduction but the gas mixture is"):
+    with pytest.warns(OpheliaWarning, match="Cathode reaction is Carbon monoxide reduction but the gas mixture is"):
         result = metadata.read(file)
 
     assert result.values["Feed"] == "CO"
@@ -121,9 +117,7 @@ def _catinfo(path: Path, gases: dict[str, float]) -> Path:
 
 def test_catinfo_co_feed(tmp_path: Path) -> None:
     """A CarbonMonoxide gas in CatInfo sets the feed and its volume fraction."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        result = metadata.read(_catinfo(tmp_path / "CatINFO.json", {"CarbonMonoxide": 40}))
+    result = metadata.read(_catinfo(tmp_path / "CatINFO.json", {"CarbonMonoxide": 40}))
 
     assert result.values["Feed"] == "CO"
     assert result.values["Inlet feed fraction"] == 0.4
@@ -137,7 +131,7 @@ def test_catinfo_mixed_feed_raises(tmp_path: Path) -> None:
 
 def test_no_metadata_defaults_to_co2() -> None:
     """Without metadata the feed is set to CO2 and warns."""
-    with pytest.warns(UserWarning, match="Feed: CO2"):
+    with pytest.warns(OpheliaWarning, match="Feed: CO2"):
         result = metadata.read(None)
 
     assert result.values["Feed"] == "CO2"

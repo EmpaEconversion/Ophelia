@@ -5,7 +5,7 @@ import warnings
 import polars as pl
 import pytest
 
-from ophelia import calculate
+from ophelia import OpheliaWarning, calculate
 from ophelia.dicts import COMPOSITION
 from ophelia.readers.metadata import DEFAULTS, Metadata
 
@@ -51,7 +51,7 @@ def test_check_feed_warns(feed: str, fraction: float, outlet: dict[str, float], 
     """A GC outlet that doesn't fit the metadata feed warns."""
     df = pl.DataFrame({f"Outlet Mole Fraction {s} / 1": [x] for s, x in outlet.items()})
 
-    with pytest.warns(UserWarning, match=message):
+    with pytest.warns(OpheliaWarning, match=message):
         calculate.check_feed(df, _meta(feed, fraction))
 
 

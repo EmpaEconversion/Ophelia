@@ -6,6 +6,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
+from ophelia import OpheliaWarning
 from ophelia._files import name_reactor
 from ophelia.readers import pressure
 
@@ -44,7 +45,7 @@ TWO_REACTORS = pl.DataFrame(
 
 def test_single_reactor_picked_from_flow_name() -> None:
     """Use -U<n>- from the flow filename when there are several reactors in the file."""
-    with pytest.warns(UserWarning, match="using U5Gas"):
+    with pytest.warns(OpheliaWarning, match="using U5Gas"):
         df = pressure.select_reactor(TWO_REACTORS, None, name_reactor(Path("collection-U5-flow.csv")))
 
     assert df is not None
@@ -54,7 +55,7 @@ def test_single_reactor_picked_from_flow_name() -> None:
 def test_single_reactor_name_mismatch_warns() -> None:
     """Only one column in file which mismatches filename, use the column and warn."""
     df = TWO_REACTORS.drop("U2Gas(Read)[mbar]", "U2Liquid(Read)[mbar]")
-    with pytest.warns(UserWarning, match="Flow filename says U2 but the only column is U5Gas"):
+    with pytest.warns(OpheliaWarning, match="Flow filename says U2 but the only column is U5Gas"):
         selected = pressure.select_reactor(df, None, name_reactor(Path("collection-U2-flow.csv")))
 
     assert selected is not None

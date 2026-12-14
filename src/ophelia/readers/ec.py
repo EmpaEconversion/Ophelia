@@ -10,6 +10,8 @@ import polars as pl
 import xarray
 from yadg.extractors import extract
 
+from ophelia.errors import OpheliaWarning
+
 # yadg unit conversion
 CHARGE_TO_COULOMB = {"C": 1.0, "mA·h": 3.6}
 
@@ -39,7 +41,7 @@ def _dt_to_df(dt: xarray.DataTree, file: Path) -> pl.DataFrame:
     """Get dataframe with Unix time, voltage, current (+EIS) from datatree, empty if no data points."""
     ds = dt.dataset
     if "time" not in ds:  # Empty mpr, yadg extract still gives one row with uts
-        warn(f"Skipping {file.name}: file contains no data points.", stacklevel=3)
+        warn(f"Skipping {file.name}: file contains no data points.", category=OpheliaWarning, stacklevel=3)
         return pl.DataFrame()
     potential = _first_present(ds, file, "Ewe", "<Ewe>")
     # TODO: just says MB for ModuloBatt. Is there a beter column in mpr?
@@ -96,7 +98,7 @@ def get_eis_resistances(df: pl.DataFrame) -> pl.DataFrame | None:
     """Return the start time and high-frequency resistance of each EIS spectrum (or None if no EIS)."""
     eis = df.filter(pl.col("Frequency / Hz") > 0) if "Frequency / Hz" in df else df.clear()
     if eis.is_empty():
-        warn("No EIS found, so resistance is not included.", stacklevel=2)
+        warn("No EIS found, so resistance is not included.", category=OpheliaWarning, stacklevel=2)
         return None
     eis = eis.with_columns((pl.col("Frequency / Hz").diff().fill_null(0) > 0).cum_sum().alias("EIS Index"))
     rows = [
