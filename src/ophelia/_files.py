@@ -55,10 +55,15 @@ def zip_folder(folder: Path, zip_path: Path) -> Path:
     return zip_path
 
 
+def name_reactors(file: Path) -> list[int]:
+    """Reactor numbers in the filename's -U<n>- tags, e.g. collection-U1-U2-GC.zip -> [1, 2]."""
+    return [int(n) for n in re.findall(r"-U(\d+)(?=-)", file.name)]
+
+
 def name_reactor(file: Path) -> int | None:
     """Reactor number if the filename has exactly one -U<n>- tag, e.g. collection-U5-flow.csv -> 5."""
-    tags = re.findall(r"-U(\d+)(?=-)", file.name)
-    return int(tags[0]) if len(tags) == 1 else None
+    tags = name_reactors(file)
+    return tags[0] if len(tags) == 1 else None
 
 
 def reactor_column(columns: list[str], pattern: str, reactor: int | None, name_hint: int | None = None) -> str:

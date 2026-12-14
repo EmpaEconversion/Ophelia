@@ -1,5 +1,6 @@
 """Read flow data into a dataframe."""
 
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from warnings import warn
@@ -16,7 +17,7 @@ CUSTOM_SCHEMA = {
 DRYCAL_SCHEMA = {"Time": pl.String, "DryCal smL/min ": pl.Float64}
 
 
-def read(files: list[Path], tz: str = "Europe/Zurich") -> pl.DataFrame:
+def read(files: Sequence[Path], tz: str = "Europe/Zurich") -> pl.DataFrame:
     """Read and combine flow files in time order."""
     if len(files) > 1:
         warn(f"Combining {len(files)} flow files: {', '.join(f.name for f in files)}", stacklevel=2)
