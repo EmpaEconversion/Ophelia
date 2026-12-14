@@ -13,10 +13,15 @@ from yadg.extractors import extract
 # yadg unit conversion
 CHARGE_TO_COULOMB = {"C": 1.0, "mA·h": 3.6}
 
+IGNORE_WARNS = {
+    "Ambiguous column ID 430 (174)",
+    "Ambiguous column ID 174 (174)",
+}
+
 
 def _not_phase_zwe_ce(record: logging.LogRecord) -> bool:
     """Filter for yadg warning about ambiguous EIS column."""
-    return not record.getMessage().startswith("Ambiguous column ID 430 (174)")
+    return not any(record.getMessage().startswith(s) for s in IGNORE_WARNS)
 
 
 logging.getLogger("yadg.extractors.eclab.mpr").addFilter(_not_phase_zwe_ce)
