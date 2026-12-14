@@ -16,13 +16,14 @@ EXAMPLE = Path(__file__).parent / "data" / "example1"
 
 # Values ophelia 0.1.0 used
 OLD_METADATA = {
+    "Name": None,
+    "Feed": "CO2",
     "pH": 3.8,
     "Reference electrode potential / V": 0.197,
-    "Carbon oxidation state": 4,
     "Temperature / degC": 20.0,
     "Catholyte volume / mL": 100.0,
     "Inlet flow / mL/min": 22.5,
-    "Inlet CO2 fraction": 1.0,
+    "Inlet feed fraction": 1.0,
 }
 
 # Old column: (new column, factor)
@@ -54,7 +55,7 @@ def test_matches_old_pipeline(tmp_path: Path) -> None:
     folder = tmp_path / "example1"
     shutil.copytree(EXAMPLE / "input", folder, ignore=shutil.ignore_patterns("*metadata.xlsx", "CatINFO*"))
     sources = dict.fromkeys(OLD_METADATA, "ophelia 0.1.0")
-    info = {"ophelia_version": "0.1.0", "meta": {"name": None, "values": OLD_METADATA, "sources": sources}}
+    info = {"ophelia_version": "0.1.0", "meta": {"values": OLD_METADATA, "sources": sources}}
     (folder / "ophelia_metadata.json").write_text(json.dumps(info), encoding="utf-8")
 
     with warnings.catch_warnings():

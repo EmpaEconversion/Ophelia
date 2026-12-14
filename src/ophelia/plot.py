@@ -79,7 +79,7 @@ def plot_lc(data: CellData) -> Figure:
 def plot_metadata(ax: Axes, data: CellData) -> None:
     """Plot a text box with the metadata."""
     ax.axis("off")
-    lines = [f"{key} = {value}" for key, value in data.meta.values.items()]
+    lines = [f"{key} = {value}" for key, value in data.meta.values.items() if value is not None]
     half = (len(lines) + 1) // 2
     props = {"fontsize": 9, "linespacing": 1.5}
     columns = HPacker(

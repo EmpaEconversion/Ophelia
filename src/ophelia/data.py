@@ -47,7 +47,7 @@ class CellData:
             "name": self.name,
             "reactor": self.reactor,
             "inputs": self.inputs,
-            "meta": {"name": self.meta.name, "values": self.meta.values, "sources": self.meta.sources},
+            "meta": {"values": self.meta.values, "sources": self.meta.sources},
         }
         (folder / "ophelia_metadata.json").write_text(json.dumps(info, indent=4), encoding="utf-8")
         if self.meta.jsonld:

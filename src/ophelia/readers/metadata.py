@@ -4,31 +4,54 @@ import json
 import math
 import re
 import warnings
+from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, TypedDict, cast
 
 import openpyxl
 from battinfoconverter_backend import convert_excel_to_jsonld
 
+from ophelia.dicts import FEEDS
+
 # openpyxl warns that it ignores drop-down lists in the metadata xlsx
 warnings.filterwarnings("ignore", message="Data Validation extension", module="openpyxl")
 
-DEFAULTS = {
+MetadataValues = TypedDict(
+    "MetadataValues",
+    {
+        "Name": str | None,
+        "Feed": str,
+        "pH": float,
+        "Reference electrode potential / V": float,
+        "Temperature / degC": float,
+        "Catholyte volume / mL": float,
+        "Inlet flow / mL/min": float,
+        "Inlet feed fraction": float,
+    },
+)
+
+DEFAULTS: MetadataValues = {
+    "Name": None,
+    "Feed": "CO2",
     "pH": 7.0,
     "Reference electrode potential / V": 0.197,
-    "Carbon oxidation state": 4,
     "Temperature / degC": 20.0,
     "Catholyte volume / mL": 100.0,
     "Inlet flow / mL/min": 22.5,
-    "Inlet CO2 fraction": 1.0,
+    "Inlet feed fraction": 1.0,
 }
+
+# Feed -> CatINFO gas class
+FEED_CLASSES = {"CO2": "CarbonDioxide", "CO": "CarbonMonoxide"}
+
+# Old metadata 'Cathode reaction' -> feed
+REACTIONS = {"Carbon dioxide reduction": "CO2", "Carbon monoxide reduction": "CO"}
 
 
 class Metadata(NamedTuple):
     """Wrapper for metadata."""
 
-    name: str | None
-    values: dict[str, float]
+    values: MetadataValues
     sources: dict[str, str]
     jsonld: dict | None
 
@@ -41,6 +64,7 @@ def read(file: Path | None) -> Metadata:
     if file is None:
         jsonld = None
         found = {}
+        source = "default"
     elif file.suffix == ".json":
         doc = json.loads(file.read_text(encoding="utf-8"))
         if "ophelia_version" in doc:
@@ -60,26 +84,29 @@ def read(file: Path | None) -> Metadata:
         found = _from_jsonld(jsonld)
         source = "CatINFO"
 
-    values: dict[str, float] = {}
+    values: dict[str, object] = {}
     sources: dict[str, str] = {}
     for key, default in DEFAULTS.items():
         raw = found.get(key)
-        value = _number(raw)
+        parse, expected = PARSERS.get(key, (_number, "a number"))
+        value = parse(raw)
         if value is None:
-            values[key] = default
-            sources[key] = "default"
-            reason = "not found in metadata" if raw is None else f"{raw!r} in metadata is not a number"
-            warnings.warn(f"{key}: {default} ({reason}, using default value)", stacklevel=2)
+            values[key], sources[key] = default, "default"
+            if default is not None:
+                reason = "not found in metadata" if raw is None else f"{raw!r} in metadata is not {expected}"
+                warnings.warn(f"{key}: {default} ({reason}, using default value)", stacklevel=2)
         else:
-            values[key] = value
-            sources[key] = source
+            values[key], sources[key] = value, source
             print(f"{key}: {value} (from {source})")
-    return Metadata(
-        name=found.get("Name"),
-        values=values,
-        sources=sources,
-        jsonld=jsonld,
-    )
+    return Metadata(values=cast("MetadataValues", values), sources=sources, jsonld=jsonld)
+
+
+def _text(value: object) -> str | None:
+    return None if value is None else str(value)
+
+
+def _feed(value: object) -> str | None:
+    return value if isinstance(value, str) and value in FEEDS else None
 
 
 def _number(value: object) -> float | None:
@@ -94,30 +121,44 @@ def _number(value: object) -> float | None:
     return None if math.isnan(value) else value
 
 
+# Key -> (parser returning None if invalid, what a valid value is); other keys are numbers
+PARSERS: dict[str, tuple[Callable[[object], object], str]] = {
+    "Name": (_text, "text"),
+    "Feed": (_feed, f"one of {', '.join(FEEDS)}"),
+}
+
+
 def _from_ophelia(doc: dict) -> dict[str, str | float | None]:
     """Values from a saved ophelia_metadata.json, leaving out those that were defaults."""
     meta = doc["meta"]
-    found = {key: value for key, value in meta["values"].items() if meta["sources"].get(key) != "default"}
-    return found | {"Name": meta["name"]}
+    return {key: value for key, value in meta["values"].items() if meta["sources"].get(key) != "default"}
 
 
 def _from_jsonld(doc: dict) -> dict[str, str | float | None]:
     catholyte = _find(doc, "Catholyte")
     gas_compartment = _find(doc, "NegativeElectrodeGasCompartment")
     gas = gas_compartment.get("hasActiveMaterial", {}) if gas_compartment else {}
-    co2 = next((c for c in _as_list(gas.get("hasConstituent")) if "CarbonDioxide" in _as_list(c.get("@type"))), None)
-    co = next((c for c in _as_list(gas.get("hasConstituent")) if "CarbonMonoxide" in _as_list(c.get("@type"))), None)
-    co2_percent = _property(co2, "VolumeFraction", "unit:PERCENT")
+    feeds = {
+        feed: constituent
+        for feed, class_ in FEED_CLASSES.items()
+        for constituent in _as_list(gas.get("hasConstituent"))
+        if class_ in _as_list(constituent.get("@type"))
+    }
+    if len(feeds) > 1:
+        msg = f"Mixed feed of {' and '.join(feeds)}: Faradaic efficiencies need a single CO2 or CO feed"
+        raise ValueError(msg)
+    feed = next(iter(feeds), None)
+    percent = _property(feeds[feed], "VolumeFraction", "unit:PERCENT") if feed else None
     cell = _find(doc, "ElectrolyticCell")
     name = cell.get("schema:name") if cell else None
     return {
         "Name": name,
         "pH": _property(catholyte, "PH", "UnitOne"),
-        "Carbon oxidation state": 4 if co2 else 2 if co else None,
+        "Feed": feed,
         "Temperature / degC": _property(catholyte, "CelsiusTemperature", "DegreeCelsius"),
         "Catholyte volume / mL": _property(catholyte, "Volume", "unit:MilliL"),
         "Inlet flow / mL/min": _property(gas, "VolumeFlowRate", "unit:MilliL-PER-MIN"),
-        "Inlet CO2 fraction": co2_percent / 100 if co2_percent is not None else None,
+        "Inlet feed fraction": percent / 100 if percent is not None else None,
     }
 
 
@@ -170,17 +211,25 @@ def _from_old_excel(rows: list[tuple]) -> dict[str, str | float | None]:
     name_col, value_col = header.index("Metadata"), header.index("Value")
     values = {str(row[name_col]).strip(): row[value_col] for row in rows[1:] if row[name_col] is not None}
 
-    reaction = {"Carbon dioxide reduction": 4, "Carbon monoxide reduction": 2}
-    gas = re.search(
-        r"CO2\s*,\s*([\d.]+)", str(values.get("Cathode gas mixture and concentration [chemical formula, mol fraction]"))
-    )
+    reaction = values.get("Cathode reaction")
+    gas = values.get("Cathode gas mixture and concentration [chemical formula, mol fraction]")
+    fractions = {name: float(x) for name, x in re.findall(r"([A-Za-z]\w*)\s*,\s*([\d.]+)", str(gas))}
+    gas_feeds = [f for f in FEEDS if fractions.get(f)]
+    if len(gas_feeds) > 1:
+        msg = f"Mixed feed {gas}: Faradaic efficiencies need a single CO2 or CO feed"
+        raise ValueError(msg)
+    feed = REACTIONS.get(str(reaction)) or next(iter(gas_feeds), None)
+    if gas_feeds and gas_feeds != [feed]:
+        warnings.warn(
+            f"Cathode reaction is {reaction} but the gas mixture is {gas}, using {feed} as feed", stacklevel=3
+        )
     return {
         "Name": values.get("Experiment name"),
         "pH": values.get("Cathode compartment electrolyte pH - SET"),
         "Reference electrode potential / V": values.get("Reference electrode voltage shift"),
-        "Carbon oxidation state": reaction.get(values.get("Cathode reaction")),
+        "Feed": feed,
         "Temperature / degC": values.get("Temperature SET"),
         "Catholyte volume / mL": values.get("Cathode compartment electrolyte volume"),
         "Inlet flow / mL/min": values.get("Cathode gas flow - SET"),
-        "Inlet CO2 fraction": float(gas.group(1)) if gas else None,
+        "Inlet feed fraction": fractions.get(feed) if feed else None,
     }

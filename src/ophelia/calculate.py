@@ -5,7 +5,7 @@ from warnings import warn
 import numpy as np
 import polars as pl
 
-from ophelia.dicts import COMPOSITION
+from ophelia.dicts import COMPOSITION, FEEDS
 from ophelia.readers.metadata import Metadata
 
 F = 96485.3321  # A / mol
@@ -21,9 +21,26 @@ def ensure_temperature(df: pl.DataFrame, meta: Metadata) -> pl.DataFrame:
 
 
 def inlet_rate(df: pl.DataFrame, meta: Metadata) -> pl.DataFrame:
-    """Add the constant inlet CO2 molar flow from the metadata inlet flow and CO2 fraction."""
-    rate = meta.values["Inlet flow / mL/min"] / 60 / MOLAR_VOLUME * meta.values["Inlet CO2 fraction"]
-    return df.with_columns(pl.lit(rate).alias("Inlet CO2 / mol/s"))
+    """Add the constant inlet feed molar flow from the metadata inlet flow and feed fraction."""
+    rate = meta.values["Inlet flow / mL/min"] / 60 / MOLAR_VOLUME * meta.values["Inlet feed fraction"]
+    return df.with_columns(pl.lit(rate).alias(f"Inlet {meta.values['Feed']} / mol/s"))
+
+
+def check_feed(df_gc: pl.DataFrame, meta: Metadata) -> None:
+    """Warn if the median GC outlet composition doesn't fit the metadata feed."""
+    feed, fraction = meta.values["Feed"], meta.values["Inlet feed fraction"]
+    columns = {s: f"Outlet Mole Fraction {s} / 1" for s in FEEDS if f"Outlet Mole Fraction {s} / 1" in df_gc.columns}
+    median: dict[str, float] = {s: df_gc.select(pl.col(c).median()).item() or 0.0 for s, c in columns.items()}
+    for other in FEEDS:
+        if other != feed and median.get(other, 0) > 0.5:
+            warn(f"GC outlet is {median[other]:.0%} {other} but the feed is {feed}, check the metadata", stacklevel=2)
+    # The GC reports about 0 for species it doesn't quantify
+    if 0.01 < median.get(feed, 0) < 0.7 * fraction:
+        warn(
+            f"GC outlet {feed} is {median[feed]:.2f} but the inlet {feed} fraction is {fraction}, "
+            "check the metadata if the feed was diluted",
+            stacklevel=2,
+        )
 
 
 def molar_rates(df_gc: pl.DataFrame) -> pl.DataFrame:
@@ -40,10 +57,9 @@ def faradaic_efficiency(
     df_gc: pl.DataFrame, meta: Metadata, rate: str = "Outlet Molar Flow {} / mol/s", current: str = "Current / A"
 ) -> pl.DataFrame:
     """Add the Faradaic Efficiency of each carbon and hydrogen species reduced from the feed."""
+    oxidation_state = FEEDS[meta.values["Feed"]]
     n_electrons = {
-        s: meta.values["Carbon oxidation state"] * chem["C"] + chem["H"] - 2 * chem["O"]
-        for s, chem in COMPOSITION.items()
-        if not chem["N"]
+        s: oxidation_state * chem["C"] + chem["H"] - 2 * chem["O"] for s, chem in COMPOSITION.items() if not chem["N"]
     }
     return df_gc.with_columns(
         (pl.col(rate.format(s)) * n * F / -pl.col(current)).alias(f"Faradaic Efficiency {s} / 1")

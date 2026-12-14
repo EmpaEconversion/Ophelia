@@ -101,7 +101,7 @@ def _analyse_folder(folder: str | Path) -> dict[int, CellData]:
         df_ec = ec.read(paths_ec)
         df_lc = lc.read(path_lc) if path_lc else None
         meta = metadata.read(path_metadata)
-        name = meta.name or (folder.name if reactor is None else f"{folder.name}-U{reactor}")
+        name = meta.values["Name"] or (folder.name if reactor is None else f"{folder.name}-U{reactor}")
 
         # Get reactor-specific columns from shared dataframes
         df_pressure_single = pressure.select_reactor(df_pressure, reactor, name_hint)
@@ -171,6 +171,7 @@ def analyse_reactor(
     # Calculate new quantities
     df_gc = calculate.ensure_temperature(df_gc, meta)
     df_gc = calculate.inlet_rate(df_gc, meta)
+    calculate.check_feed(df_gc, meta)
     df_gc = calculate.molar_rates(df_gc)
     df_gc = calculate.faradaic_efficiency(df_gc, meta)
     df_gc = calculate.corrected_erhe(df_gc, meta)
@@ -189,11 +190,11 @@ def analyse_reactor(
         df_lc = calculate.faradaic_efficiency(
             df_lc, meta, rate="Production Rate {} / mol/s", current="Average Current / A"
         )
-        df_lc = calculate.conversion(df_lc)
+        df_lc = calculate.conversion(df_lc, feed=meta.values["Feed"])
         df_lc = calculate.corrected_erhe(df_lc, meta)
 
     return CellData(
-        name=name or meta.name or "unknown",
+        name=name or meta.values["Name"] or "unknown",
         reactor=reactor,
         meta=meta,
         ec=df_ec,

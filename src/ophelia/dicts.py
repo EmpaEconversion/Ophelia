@@ -47,3 +47,6 @@ COMPOSITION = {
     "C2H5CHO": {"C": 3, "H": 6, "O": 1, "N": 0},
     "HCOOH": {"C": 1, "H": 2, "O": 2, "N": 0},
 }
+
+# Feed gas -> carbon oxidation state
+FEEDS = {"CO2": 4, "CO": 2}
