@@ -8,6 +8,7 @@ from warnings import warn
 import msgspec
 import polars as pl
 
+from ophelia._files import name_reactors
 from ophelia.dicts import PREF_NAMES
 
 
@@ -51,6 +52,18 @@ def read(file: Path) -> pl.DataFrame:
             for s in sorted(labels)
         ],
     ).sort("Unix Time / s")
+
+
+def select_reactor(df: pl.DataFrame, file: Path, reactor: int | None) -> pl.DataFrame:
+    """Get one reactor's injections based on the filename.
+
+    E.g. -U1-U2-U3- in the filename, selecting U2 would be taking [1 :: 3].
+    """
+    # TODO: Can this be changed to use valcoPosition? Or at least validated with it?
+    cycle = name_reactors(file)
+    if len(cycle) < 2 or reactor is None:
+        return df
+    return df[cycle.index(reactor) :: len(cycle)]
 
 
 def _read_json(zf: zipfile.ZipFile, name: str) -> dict:
