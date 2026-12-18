@@ -14,6 +14,8 @@ from ophelia.errors import OpheliaWarning
 
 # yadg unit conversion
 CHARGE_TO_COULOMB = {"C": 1.0, "mA·h": 3.6}
+# Shorter EIS spectra are probably mistakes
+MIN_EIS_POINTS = 3
 
 IGNORE_WARNS = {
     "Ambiguous column ID 430 (174)",
@@ -57,7 +59,12 @@ def _dt_to_df(dt: xarray.DataTree, file: Path) -> pl.DataFrame:
         "Voltage / V": ds[potential].to_numpy(),
         "Step Type": technique,
     }
+    loop_starts = [i for i in metadata.get("loops", []) if i < ds.sizes["uts"]]
     if "freq" in ds:
+        # Loop Start separates different EIS spectra
+        is_loop_start = np.zeros(ds.sizes["uts"], dtype=bool)
+        is_loop_start[[0, *loop_starts]] = True
+        data["Loop Start"] = is_loop_start
         if "Re(Z)" in ds:
             data |= {
                 "Frequency / Hz": ds["freq"].to_numpy(),
@@ -73,7 +80,6 @@ def _dt_to_df(dt: xarray.DataTree, file: Path) -> pl.DataFrame:
                 "Imaginary Impedance / ohm": z * np.sin(phase),
             }
     # Q resets to zero at the start of each loop
-    loop_starts = [i for i in metadata.get("loops", []) if i < ds.sizes["uts"]]
     if "(Q-Qo)" in ds:
         q = ds["(Q-Qo)"].to_numpy() * CHARGE_TO_COULOMB[ds["(Q-Qo)"].attrs["units"]]
         dq = np.diff(q, prepend=0.0)
@@ -95,27 +101,54 @@ def _first_present(ds: xarray.Dataset | xarray.DataTree, file: Path, *names: str
 
 
 def get_eis_resistances(df: pl.DataFrame) -> pl.DataFrame | None:
-    """Return the start time and high-frequency resistance of each EIS spectrum (or None if no EIS)."""
-    eis = df.filter(pl.col("Frequency / Hz") > 0) if "Frequency / Hz" in df else df.clear()
-    if eis.is_empty():
+    """Return the start time and high-frequency resistance of each EIS spectrum (or None if no EIS).
+
+    A spectrum is one loop of an EIS file (or contiguous EIS rows) sorted from high to low frequency.
+    """
+    if "Frequency / Hz" not in df or not (df["Frequency / Hz"] > 0).any():
         warn("No EIS found, so resistance is not included.", category=OpheliaWarning, stacklevel=2)
         return None
-    eis = eis.with_columns((pl.col("Frequency / Hz").diff().fill_null(0) > 0).cum_sum().alias("EIS Index"))
-    rows = [
-        (
-            g["Unix Time / s"][0],
-            _intercept(g["Real Impedance / ohm"].to_numpy(), g["Imaginary Impedance / ohm"].to_numpy()),
-        )
+    is_eis = pl.col("Frequency / Hz").fill_null(0) > 0
+    # Rows from other techniques also split sweeps, in case loops are missing
+    starts = pl.col("Loop Start").fill_null(value=False) | (is_eis & ~is_eis.shift(1, fill_value=False))
+    eis = df.with_columns(starts.cum_sum().alias("EIS Index")).filter(is_eis)
+    spectra = [
+        g.sort("Frequency / Hz", descending=True, maintain_order=True)
         for _, g in eis.group_by("EIS Index", maintain_order=True)
     ]
+    complete = [g for g in spectra if len(g) >= MIN_EIS_POINTS]
+    if skipped := len(spectra) - len(complete):
+        warn(
+            f"Skipping {skipped} of {len(spectra)} EIS spectra with fewer than {MIN_EIS_POINTS} points",
+            category=OpheliaWarning,
+            stacklevel=2,
+        )
+    if not complete:
+        warn("No complete EIS spectrum, so resistance is not included.", category=OpheliaWarning, stacklevel=2)
+        return None
+    rows = []
+    uncrossed = 0
+    for g in complete:
+        re = g["Real Impedance / ohm"].to_numpy()
+        resistance = _intercept(re, g["Imaginary Impedance / ohm"].to_numpy())
+        if resistance is None:
+            uncrossed += 1
+            resistance = float(re[0])
+        rows.append((g["Unix Time / s"].min(), resistance))
+    if uncrossed:
+        warn(
+            f"{uncrossed} of {len(complete)} EIS spectra never cross Im(Z) = 0, using Re(Z) at their highest frequency",
+            category=OpheliaWarning,
+            stacklevel=2,
+        )
     return pl.DataFrame(rows, schema=["Unix Time / s", "Resistance / ohm"], orient="row")
 
 
-def _intercept(re: np.ndarray, im: np.ndarray) -> float:
-    """Re(Z) where Im(Z) first changes sign from high to low frequency, else at the highest frequency."""
+def _intercept(re: np.ndarray, im: np.ndarray) -> float | None:
+    """Re(Z) where Im(Z) first changes sign from high to low frequency, or None if it never does."""
     crossings = np.flatnonzero(np.sign(im) != np.sign(im[0]))
     if crossings.size == 0:
-        return float(re[0])
+        return None
     i = crossings[0]
     return float(re[i - 1] - im[i - 1] * (re[i] - re[i - 1]) / (im[i] - im[i - 1]))
 
