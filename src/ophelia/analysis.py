@@ -129,7 +129,7 @@ def analyse_reactor(
 
     # EIS resistances
     df_resistance = ec.get_eis_resistances(df_ec)
-    df_ec = ec.calc_charge(df_ec.drop("Loop Start", strict=False))
+    df_ec = df_ec.drop("Loop Start", strict=False)
 
     # Interpolate everything onto GC times
     df_ec_interp = df_ec.drop("Frequency / Hz", "Real Impedance / ohm", "Imaginary Impedance / ohm", strict=False)

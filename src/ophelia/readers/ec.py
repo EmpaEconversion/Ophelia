@@ -32,11 +32,12 @@ logging.getLogger("yadg.extractors.eclab.mpr").addFilter(_not_phase_zwe_ce)
 
 
 def read(files: list[Path], tz: str = "Europe/Zurich") -> pl.DataFrame:
-    """Read and combine electrochemical data, skipping empty files."""
+    """Read and combine electrochemical data with cumulative charge, skipping empty files."""
     dfs = [_dt_to_df(extract("eclab.mpr", file, timezone=tz), file) for file in files]
     dfs = [df for df in dfs if not df.is_empty()]
     # Files can overlap in time, e.g. looped techniques
-    return pl.concat(dfs, how="diagonal_relaxed").sort("Unix Time / s")
+    df = pl.concat(dfs, how="diagonal_relaxed").sort("Unix Time / s")
+    return df.with_columns(pl.col("dQ / C").cum_sum().alias("Charge / C")).drop("dQ / C")
 
 
 def _dt_to_df(dt: xarray.DataTree, file: Path) -> pl.DataFrame:
@@ -151,13 +152,3 @@ def _intercept(re: np.ndarray, im: np.ndarray) -> float | None:
         return None
     i = crossings[0]
     return float(re[i - 1] - im[i - 1] * (re[i] - re[i - 1]) / (im[i] - im[i - 1]))
-
-
-def calc_charge(df: pl.DataFrame) -> pl.DataFrame:
-    """Calculate Q, ignoring EIS."""
-    dq = (
-        pl.when(pl.col("Frequency / Hz").fill_null(0) > 0).then(0).otherwise(pl.col("dQ / C"))
-        if "Frequency / Hz" in df
-        else pl.col("dQ / C")
-    )
-    return df.with_columns(dq.cum_sum().alias("Charge / C")).drop("dQ / C")

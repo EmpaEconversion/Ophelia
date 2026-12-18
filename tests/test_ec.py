@@ -21,7 +21,7 @@ def test_ocv_without_current_is_zero() -> None:
     assert len(df) == 20
     assert df["Step Type"].unique().to_list() == ["OCV"]
     assert df["Current / A"].to_list() == [0.0] * 20
-    assert df["dQ / C"].to_list() == [0.0] * 20
+    assert df["Charge / C"].to_list() == [0.0] * 20
     assert df["Voltage / V"].is_not_null().all()
 
 
@@ -63,7 +63,7 @@ def test_charge_of_overlapping_looped_files(monkeypatch: pytest.MonkeyPatch) -> 
     }
     monkeypatch.setattr(ec, "extract", lambda _filetype, file, **_kwargs: files[file.name])
 
-    df = ec.calc_charge(ec.read([Path(name) for name in files]))
+    df = ec.read([Path(name) for name in files])
 
     assert df["Unix Time / s"].to_list() == [0, 1, 2, 5, 6, 10, 11, 12, 15, 16]
     assert df["Charge / C"].to_list() == [0, -1, -2, -2, -12, -12, -13, -14, -14, -24]
