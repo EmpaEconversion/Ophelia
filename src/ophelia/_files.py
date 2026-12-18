@@ -75,9 +75,13 @@ def name_reactor(file: Path) -> int | None:
 def reactor_column(columns: list[str], pattern: str, reactor: int | None, name_hint: int | None = None) -> str:
     """Return the column matching pattern for reactor, falling back to the only match.
 
+    Columns without a reactor number belong to reactor None.
     For single-reactor runs with several matches, name_hint (from the flow filename) picks the column.
     """
-    found = {int(m.group(1)): c for c in columns if (m := re.fullmatch(pattern, c))}
+    found: dict[int | None, str] = {}
+    for c in columns:
+        if m := re.fullmatch(pattern, c):
+            found[int(m.group(1)) if m.group(1) else None] = c
     if reactor in found:
         return found[reactor]
     if len(found) == 1:
